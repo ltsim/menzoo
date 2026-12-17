@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2026a0 (2026-12-17)
 
 * **Breaking:** the project is renamed from `cmenpy-collection` to `menzoo`
   (Metaheuristic Evolutionary & Nature-inspired Zoo of Optimization). Install
