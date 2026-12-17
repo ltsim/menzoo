@@ -30,9 +30,6 @@ Benchmarks are not vendored: install `opfunu-core` (numerical) or `enoppy-core` 
 
 ## Collection status
 
-**Development status: 3 – Alpha.** The full catalogue is implemented and
-tested:
-
 | Taxonomy     | Families | Implementations |
 | ------------ | -------: | --------------: |
 | Swarm        |       55 |              89 |
