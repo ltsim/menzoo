@@ -1,0 +1,150 @@
+[project]
+name = "menzoo"
+version = "2026a0"
+description = "menzoo - Metaheuristic Evolutionary & Nature-inspired Zoo of Optimization"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.md"]
+authors = [
+    { name = "ltsim", email = "tsim@cucei.udg.mx" },
+]
+maintainers = [
+    { name = "Diego-Sealtiel Valderrama", email = "sealtielfreak@yandex.com"},
+]
+keywords = [
+    "menzoo",
+    "cmenpy",
+    "optimizer algorithms",
+    "optimization algorithms",
+    "metaheuristics",
+    "evolutionary computation",
+    "swarm intelligence",
+    "grey wolf optimizer",
+    "particle swarm optimization",
+    "differential evolution",
+    "gwo",
+    "pso",
+    "opfunu",
+    "enoppy",
+    "planning software",
+    "global optimization",
+]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: Implementation :: PyPy",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "cmenpy>=2026b2",
+    "numpy>=2.4.6",
+]
+
+[project.optional-dependencies]
+# Numba is an optional backend: cmenpy runs the kernels as plain Python when
+# it is missing. Install this extra for compiled (and parallel) kernels.
+numba = ["numba>=0.67.0"]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "numba>=0.67.0",
+    "opfunu-core>=1.0.6",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.16.10",
+    "sphinx>=8.2.3",
+    "myst-parser>=4.0.1",
+    "sphinx-autobuild>=2025.8.25",
+    "ty>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short --strict-markers"
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.rules]
+all = "error"
+# cmenpy uses subscripted class-DSL annotations (cm.Argument[...], cm.Variable[...],
+# cm.Constant[...]) that are not PEP 484 generics.
+invalid-type-form = "ignore"
+# cmenpy's @cm.precompile / @cm.reduce / @cm.vectorize decorators return Any.
+dynamic-function-decorator-return = "ignore"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Conflicts with ruff format
+    "COM812",
+    "ISC001",
+    # License headers are not used per-file
+    "CPY001",
+    # Docstring formatting handled by Google style + scripts/check_docstrings.py
+    "D203",
+    "D209",
+    "D213",
+    "D214",
+    "D400",
+    "D413",
+    "D415",
+    # Kernel methods on @cm.module / @cm.template use non-standard first args or unused args
+    "ARG002",
+    "N805",
+    # Numeric / metaheuristic kernels use domain constants and flat parameter lists
+    "C901",
+    "EM101",
+    "EM102",
+    "FBT001",
+    "FBT002",
+    "FBT003",
+    "PLR0912",
+    "PLR0913",
+    "PLR0915",
+    "PLR0917",
+    "PLR2004",
+    "TC",
+    "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"docs/**" = ["ALL"]
+"examples/**" = ["ANN", "D", "INP001", "S101", "T201"]
+"scripts/**" = ["ANN", "D", "INP001", "PERF401", "PLC0415", "PLW0602", "PT018", "S101", "S108", "T201"]
+"tests/**" = ["ANN", "D", "S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
