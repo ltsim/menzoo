@@ -1,0 +1,56 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+
+# --- Environments ---
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# --- Tooling caches ---
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+*.nbc
+*.nbi
+
+# --- Coverage & test output ---
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+junit*.xml
+
+# --- Build artifacts ---
+build/
+dist/
+*.egg-info/
+*.egg
+site/
+_build/
+
+# --- Example outputs ---
+out/
+examples/output/
+*.mp4
+gallery*.md
+*.log
+
+# --- AI coding agents (local instructions & scratch space) ---
+AGENTS.md
+CLAUDE.md
+.opencode/
+.claude/
+graphify-out/
+
+# --- Editors & OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
