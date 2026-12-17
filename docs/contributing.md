@@ -7,7 +7,7 @@ in `.github/`. Use the issue forms for bug reports, feature and algorithm
 requests, and release tracking; the release notes categories are configured in
 `.github/release.yml`.
 
-Publishing a GitHub Release triggers `.github/workflows/publish.yml`. The
+Publishing a GitHub Release triggers `.github/workflows/release.yml`. The
 workflow checks that the release tag matches `version` in `pyproject.toml` and
 `__version__` in `src/menzoo/__init__.py`, runs the gates, builds the wheel and
 sdist with `uv build`, and publishes to PyPI using Trusted Publishing (OIDC, no
@@ -16,7 +16,7 @@ API token).
 One-time repository setup:
 
 - Configure a Trusted Publisher on PyPI for owner `ltsim`, repository
-  `menzoo`, workflow `publish.yml`, and environment `pypi`.
+  `menzoo`, workflow `release.yml`, and environment `pypi`.
 - Create the `pypi` GitHub environment (optionally with required reviewers).
 
 `cmenpy>=2026b2` must be available on PyPI before releasing `menzoo` there.

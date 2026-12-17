@@ -26,7 +26,7 @@ body:
         - label: "`docs/changelog.md` moves the Unreleased entries under the new version and date."
         - label: "The full gates pass: ruff, ty, pytest, docstring check, `scripts/gen_docs.py --check`, and strict Sphinx build."
         - label: "`uv build` produces the wheel and sdist and their metadata looks correct."
-        - label: "The Trusted Publisher is configured on PyPI (`ltsim/menzoo`, workflow `publish.yml`, environment `pypi`)."
+        - label: "The Trusted Publisher is configured on PyPI (`ltsim/menzoo`, workflow `release.yml`, environment `pypi`)."
         - label: "A GitHub Release is published with a tag matching the package version."
         - label: "The `publish` workflow succeeds and the version appears on PyPI."
         - label: "`pip install menzoo==<version>` works in a clean environment, and the docs site is deployed."
