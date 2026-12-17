@@ -1,0 +1,33 @@
+table.docutils {
+    width: 100%;
+    margin: 1em 0;
+}
+
+table.docutils th,
+table.docutils td {
+    vertical-align: top;
+}
+
+table.docutils code {
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+table.docutils code span.pre {
+    white-space: normal;
+}
+
+/* Keep all 10 taxonomy tables in algorithms.md aligned and wrap long
+ * variant class names inside the Variants column without crushing Acronym. */
+table.algorithms-table {
+    table-layout: fixed;
+}
+
+table.algorithms-table th:nth-child(1) { width: 22%; }
+table.algorithms-table th:nth-child(2) { width: 14%; }
+table.algorithms-table th:nth-child(3) { width: 22%; }
+table.algorithms-table th:nth-child(4) { width: 42%; }
+
+table.algorithms-table td:nth-child(4) code {
+    overflow-wrap: anywhere;
+}
