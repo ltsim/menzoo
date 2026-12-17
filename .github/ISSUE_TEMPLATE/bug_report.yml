@@ -1,0 +1,94 @@
+name: Bug report
+description: Report a problem with an optimizer, operator, or the menzoo package.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check the
+        [Known issues](https://github.com/ltsim/menzoo/blob/main/docs/known-issues.md)
+        page before filing.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal reproduction
+      description: Code or steps that reproduce the problem.
+      render: python
+      placeholder: |
+        import menzoo as mz
+        ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and traceback
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: optimizer
+    attributes:
+      label: Affected optimizer or family
+      placeholder: GreyWolfOptimizer, or menzoo.operators
+  - type: input
+    id: menzoo_version
+    attributes:
+      label: menzoo version
+      placeholder: "2026a0"
+    validations:
+      required: true
+  - type: input
+    id: python_version
+    attributes:
+      label: Python version
+      placeholder: "3.11"
+    validations:
+      required: true
+  - type: input
+    id: cmenpy_version
+    attributes:
+      label: cmenpy version
+      placeholder: "2026b2"
+    validations:
+      required: true
+  - type: dropdown
+    id: numba
+    attributes:
+      label: Numba backend
+      options:
+        - Enabled (numba installed)
+        - Disabled (numba not installed or numba=False)
+        - Unsure
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Linux, macOS, or Windows
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission checklist
+      options:
+        - label: I checked the Known issues page.
+          required: true
+        - label: I searched existing issues for a duplicate.
+          required: true

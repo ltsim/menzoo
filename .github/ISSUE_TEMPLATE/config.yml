@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://ltsim.github.io/menzoo/
+    about: Usage, study guide, algorithm catalogue, and API reference.
+  - name: Known issues
+    url: https://ltsim.github.io/menzoo/known-issues.html
+    about: Check this page before reporting a bug.
+  - name: Contributing guide
+    url: https://github.com/ltsim/menzoo/blob/main/CONTRIBUTING.md
+    about: Development setup, quality gates, and how to add an algorithm.

@@ -1,0 +1,65 @@
+name: Algorithm request
+description: Propose a new optimizer family or variant for the catalogue.
+title: "[Algorithm]: "
+labels: ["algorithm"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Algorithm name
+      description: Full name and the class name you propose.
+      placeholder: Grey Wolf Optimizer / GreyWolfOptimizer
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: Paper citation, DOI, or URL for the original method.
+    validations:
+      required: true
+  - type: dropdown
+    id: taxonomy
+    attributes:
+      label: Proposed taxonomy
+      options:
+        - evolutionary
+        - swarm
+        - physics
+        - human
+        - bio
+        - system
+        - mathematics
+        - music
+        - sota
+        - quantum
+        - Unsure
+    validations:
+      required: true
+  - type: input
+    id: variants
+    attributes:
+      label: Variants
+      description: Original plus any known variants, with their abbreviations.
+      placeholder: OriginalGWO, RW_GWO
+  - type: textarea
+    id: details
+    attributes:
+      label: Description or pseudocode
+      description: Key equations, hyperparameters, and how the method differs from existing families.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Implementation notes, benchmarks, or links.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission checklist
+      options:
+        - label: I checked the algorithm catalogue to see whether this family already exists.
+          required: true
+        - label: I read the Contributing guide.
+          required: true

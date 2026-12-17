@@ -1,0 +1,37 @@
+name: Release package
+description: Track a menzoo release and PyPI publication.
+title: "[Release]: "
+labels: ["release"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this checklist to prepare a menzoo release. Publishing the GitHub
+        Release triggers the `publish` workflow, which builds the sdist/wheel
+        and uploads to PyPI through Trusted Publishing.
+  - type: input
+    id: version
+    attributes:
+      label: Version and tag
+      placeholder: v2026a0
+    validations:
+      required: true
+  - type: checkboxes
+    id: release_steps
+    attributes:
+      label: Release checklist
+      options:
+        - label: "`cmenpy>=2026b2` is available on PyPI (or the Git source in `[tool.uv.sources]` is no longer needed)."
+        - label: "`version` in `pyproject.toml` matches `__version__` in `src/menzoo/__init__.py`."
+        - label: "`docs/changelog.md` moves the Unreleased entries under the new version and date."
+        - label: "The full gates pass: ruff, ty, pytest, docstring check, `scripts/gen_docs.py --check`, and strict Sphinx build."
+        - label: "`uv build` produces the wheel and sdist and their metadata looks correct."
+        - label: "The Trusted Publisher is configured on PyPI (`ltsim/menzoo`, workflow `publish.yml`, environment `pypi`)."
+        - label: "A GitHub Release is published with a tag matching the package version."
+        - label: "The `publish` workflow succeeds and the version appears on PyPI."
+        - label: "`pip install menzoo==<version>` works in a clean environment, and the docs site is deployed."
+  - type: textarea
+    id: notes
+    attributes:
+      label: Release notes and follow-ups
+      description: Highlights, known issues, or anything to verify after publication.
