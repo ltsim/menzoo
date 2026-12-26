@@ -1,6 +1,7 @@
 """ImprovedGreyWolfOptimizer"""
 
 import cmenpy as cm
+import numpy as np
 from cmenpy.context import Context
 
 from menzoo.algorithms.swarm.gwo.operators import (
@@ -17,8 +18,9 @@ class ImprovedGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
     Kaveh, A., & Zakian, P. (2018). Improved GWO algorithm for optimal
     design of truss structures. *Engineering with Computers*, 34.
 
-    The coefficient ``a`` decays from ``a_max`` to ``a_min`` over the
-    run instead of the fixed ``2 → 0`` schedule.
+    The control parameters for the three leaders (alpha, beta, delta)
+    decay exponentially from ``a_max`` toward ``a_min`` at different
+    rates so alpha exploits faster while delta explores longer.
 
     Attributes:
         a_min: final control value.
@@ -46,10 +48,21 @@ class ImprovedGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         n = pop.size
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
-        a = self.a_max - (self.a_max - self.a_min) * e / ctx.epochs
-        a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, a)
+        t = e / max(ctx.epochs - 1, 1)
+        a_span = self.a_max - self.a_min
+        a_alpha = self.a_min + a_span * np.exp(-4.0 * t)
+        a_beta = self.a_min + a_span * np.exp(-3.0 * t)
+        a_delta = self.a_min + a_span * np.exp(-2.0 * t)
+        a_vec = np.array([a_alpha, a_beta, a_delta], dtype=float)[None, :, None]
+        r1 = rng.random((n, 3, bounds.ndim))
+        r2 = rng.random((n, 3, bounds.ndim))
+        a_mat = self.scale(r1, a_vec)
+        c_mat = self.sweep(r2)
 
         low, high = self.bounds(bounds)
         new_x = self.hunt(x, leaders, a_mat, c_mat)

@@ -42,13 +42,10 @@ class AdaptiveDifferentialEvolution(DifferentialEvolutionOperatorMixin):
     JADE_CR_SIGMA: cm.Constant[float, 0.1]
     #: Scale of the Cauchy ``F`` draw (Zhang & Sanderson 2009).
     JADE_F_CAUCHY_SCALE: cm.Constant[float, 0.1]
-    #: Reset target of the adaptive ``F``/``CR`` means
-    #: (Zhang & Sanderson 2009).
-    JADE_RESET_MEAN: cm.Constant[float, 0.5]
 
     miu_f: cm.Argument[float, (0.0, 1.0), 0.5]
     miu_cr: cm.Argument[float, (0.0, 1.0), 0.5]
-    pt: cm.Argument[float, (0.0, 1.0), 0.1]
+    pt: cm.Argument[float, (0.0, 1.0), 0.05]
     ap: cm.Argument[float, (0.0, 1.0), 0.1]
 
     dyn_miu_f: cm.Variable[float]
@@ -83,7 +80,7 @@ class AdaptiveDifferentialEvolution(DifferentialEvolutionOperatorMixin):
         x = cm.cast(pop.X[:n], float)
         f = cm.cast(pop.F[:n], float)
         order = np.argsort(f) if ctx.sense == "min" else np.argsort(-f)
-        top = max(2, int(n * float(self.pt)))
+        top = max(2, round(n * float(self.pt)))
         crs = np.clip(
             rng.normal(float(self.dyn_miu_cr), self.JADE_CR_SIGMA, n), 0.0, 1.0
         )
@@ -94,7 +91,7 @@ class AdaptiveDifferentialEvolution(DifferentialEvolutionOperatorMixin):
                     rng.standard_cauchy() * self.JADE_F_CAUCHY_SCALE
                     + float(self.dyn_miu_f)
                 )
-                if cand >= 0.0:
+                if cand > 0.0:
                     fs[i] = min(cand, 1.0)
                     break
         mutants = np.empty_like(x)
@@ -102,13 +99,12 @@ class AdaptiveDifferentialEvolution(DifferentialEvolutionOperatorMixin):
         union = x if arch.shape[0] == 0 else np.vstack([x, arch])
         for i in range(n):
             xb = x[order[int(rng.integers(0, top))]]
-            r1 = int(rng.integers(0, n))
-            r2 = int(rng.integers(0, union.shape[0]))
+            r1, r2 = self.pbest_donors(rng, n, union.shape[0], i)
             mutants[i] = x[i] + fs[i] * (xb - x[i]) + fs[i] * (x[r1] - union[r2])
         take = self.binomial_mask(rng, n, ndim, crs)
         low, high = self.bounds(bounds)
-        trial = self.crossover(x, mutants, take)
-        trial = self.clip(trial, low, high)
+        crossed = self.crossover(x, mutants, take)
+        trial = self.midpoint_repair(x, crossed, low, high)
         n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
         n_pop.compute << trial
         mask = cm.is_best((n_pop.F, pop.F), ctx.sense)
@@ -122,18 +118,11 @@ class AdaptiveDifferentialEvolution(DifferentialEvolutionOperatorMixin):
             self.archive = arch
             pop.assign[mask] << n_pop.access[mask]  # ty: ignore[invalid-argument-type]
         ap = float(self.ap)
-        if succ_cr.size == 0:
-            self.dyn_miu_cr = (1.0 - ap) * float(self.dyn_miu_cr) + ap * (
-                self.JADE_RESET_MEAN
-            )
-            self.dyn_miu_f = (1.0 - ap) * float(self.dyn_miu_f) + ap * (
-                self.JADE_RESET_MEAN
-            )
-        else:
+        if succ_cr.size > 0:
             self.dyn_miu_cr = (1.0 - ap) * float(self.dyn_miu_cr) + ap * float(
                 np.mean(succ_cr)
             )
             num = float(np.sum(succ_f**2))
             den = float(np.sum(succ_f))
-            lehmer = num / den if den > 0.0 else self.JADE_RESET_MEAN
-            self.dyn_miu_f = (1.0 - ap) * float(self.dyn_miu_f) + ap * lehmer
+            if den > 0.0:
+                self.dyn_miu_f = (1.0 - ap) * float(self.dyn_miu_f) + ap * (num / den)

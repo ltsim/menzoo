@@ -25,10 +25,9 @@ class HybridGreyWolfWhaleOptimization(
     optimization algorithm. *Journal of Vibration and Control*,
     28(15-16), 1992-2003.
 
-    Each wolf follows either the grey-wolf hunt or the whale bubble-net
-    update (`bubble_net`
-      ), chosen
-    at random per row."""
+    Each wolf follows either the grey-wolf hunt or a vectorized whale
+    bubble-net update (with per-dimension ``a_w, c_w`` and ``l ~ U(-1, 1)``
+    scaled by ``SPIRAL_B``), chosen at random per row."""
 
     def initialize(self, ctx: Context) -> None:
         """Seed the pack uniformly inside the bounds.
@@ -49,22 +48,33 @@ class HybridGreyWolfWhaleOptimization(
         n, ndim = pop.size, bounds.ndim
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
         alpha = leaders[0]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         r1 = rng.random((n, 3, ndim))
         r2 = rng.random((n, 3, ndim))
         a_mat = self.scale(r1, a)
         c_mat = self.sweep(r2)
         gwo_x = self.hunt(x, leaders, a_mat, c_mat)
 
-        a_w = self.ENCIRCLE_SCALE * a * rng.random(n) - a
-        c_w = self.ENCIRCLE_SCALE * rng.random(n)
-        prob = rng.random(n)
-        spiral = rng.uniform(-self.SPIRAL_B, self.SPIRAL_B, n)
+        a_w = self.ENCIRCLE_SCALE * a * rng.random((n, ndim)) - a
+        c_w = self.ENCIRCLE_SCALE * rng.random((n, ndim))
+        prob = rng.random((n, 1))
+        l_param = rng.uniform(-1.0, 1.0, (n, 1))
         rand_idx = rng.integers(0, n, n)
-        woa_x = self.bubble_net(x, alpha, x[rand_idx], a_w, c_w, prob, spiral)
+        target = np.where(np.abs(a_w) < 1.0, alpha[None, :], x[rand_idx])
+        encircle_x = target - a_w * np.abs(c_w * target - x)
+        spiral_x = (
+            np.abs(alpha[None, :] - x)
+            * np.exp(self.SPIRAL_B * l_param)
+            * np.cos(2.0 * np.pi * l_param)
+            + alpha[None, :]
+        )
+        woa_x = np.where(prob < 0.5, encircle_x, spiral_x)
 
         pick_gwo = (rng.random(n) < 0.5)[:, None]
         new_x = np.where(pick_gwo, gwo_x, woa_x)

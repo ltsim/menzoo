@@ -1,6 +1,7 @@
 """OppositionBasedLearningGreyWolfOptimizer"""
 
 import cmenpy as cm
+import numpy as np
 from cmenpy.context import Context
 
 from menzoo.algorithms.swarm.gwo.operators import (
@@ -47,14 +48,18 @@ class OppositionBasedLearningGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         n = pop.size
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, a)
 
         low, high = self.bounds(bounds)
         new_x = self.hunt(x, leaders, a_mat, c_mat)
+        self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
         if rng.random() < self.jumping_rate:
             centre = (low + high) / 2.0
-            new_x = centre + (centre - new_x) / self.miu_factor
-        self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
+            opp_x = centre + (centre - cm.cast(pop.X[:n], float)) / self.miu_factor
+            self.greedy(ctx.buff, pop, self.clip(opp_x, low, high), ctx.sense)

@@ -2,6 +2,7 @@
 
 Vectorized operators shared by every variant in this family."""
 
+import math
 from typing import Literal
 
 import cmenpy as cm
@@ -72,6 +73,35 @@ class ParticleSwarmOptimizationOperatorMixin(OperatorMixin):
             candidate velocities ``(pop, ndim)``."""
         return float(w * v + c1 * r1 * (pb - x) + c2 * r2 * (gb - x))
 
+    @cm.vectorize
+    def velocity_cognitive(
+        x: FloatMatrix,
+        v: FloatMatrix,
+        exempl: FloatMatrix,
+        w: ScalarFloat,
+        c: ScalarFloat,
+        r: FloatMatrix,
+    ) -> ScalarFloat:
+        """Compute the exemplar-only (CL-PSO) velocity update.
+
+        For particle ``i`` and dimension ``j``:
+
+        $V' = w * V + c * r * (exempl - X)$.
+
+        Omits the global-best term (Liang et al., 2006, Eq. 5).
+
+        Args:
+            x: current positions ``(pop, ndim)``.
+            v: current velocities ``(pop, ndim)``.
+            exempl: per-dimension exemplar positions ``(pop, ndim)``.
+            w: inertia weight (scalar).
+            c: acceleration coefficient (scalar).
+            r: random matrix ``(pop, ndim)`` in ``[0, 1]``.
+
+        Returns:
+            candidate velocities ``(pop, ndim)``."""
+        return float(w * v + c * r * (exempl - x))
+
     # REVIEW(cmenlab): parallel=True only applies when the model sets it too; see the
     # REVIEW(cmenlab): note on GWO hunt about fork safety.
     @cm.precompile(parallel=True)
@@ -110,10 +140,33 @@ class ParticleSwarmOptimizationOperatorMixin(OperatorMixin):
         for i in cm.prange(x.shape[0]):
             for j in range(x.shape[1]):
                 v = ee[i] * (pb[i, j] - x[i, j]) + tt[i] * (gb[j] - x[i, j])
+                if math.isnan(v):
+                    v = 0.0
                 v = max(v, -vmax[i, j])
                 v = min(v, vmax[i, j])
                 out[i, j] = v
         return out
+
+    @staticmethod
+    def safe_best_index(
+        f: NDArray[np.float64],
+        sense: Literal["min", "max"],
+    ) -> int:
+        """Return the index of the best finite fitness, ignoring ``NaN``/``inf``.
+
+        Non-finite values are mapped to the worst value for ``sense`` so they
+        cannot poison ``gbest`` selection.
+
+        Args:
+            f: fitness vector ``(pop,)``.
+            sense: ``"min"`` or ``"max"`` (``ctx.sense``).
+
+        Returns:
+            index of the best entry."""
+        arr = np.asarray(f, dtype=float)
+        worst = np.inf if sense == "min" else -np.inf
+        clean = np.where(np.isfinite(arr), arr, worst)
+        return int(cm.best_index(clean, sense))
 
     @staticmethod
     def _track_bests(
@@ -128,6 +181,8 @@ class ParticleSwarmOptimizationOperatorMixin(OperatorMixin):
         Particles move unconditionally; the personal bests track history.
         The moved block is scored in the live buffer, then the personal
         best position/fitness of every improving particle is overwritten.
+        Non-finite fitnesses are mapped to the worst value for ``sense`` so
+        they cannot overwrite a valid personal best or poison ``gbest``.
 
         Args:
             pop: swarm handle over the live buffer.
@@ -143,7 +198,10 @@ class ParticleSwarmOptimizationOperatorMixin(OperatorMixin):
         f = cm.cast(pop.F[: pop.size], float)
         pb = np.asarray(pb)
         pbf = np.asarray(pbf)
-        pbmask = cm.is_best((f, pbf), sense)
+        worst = np.inf if sense == "min" else -np.inf
+        f_clean = np.where(np.isfinite(f), f, worst)
+        pbf_clean = np.where(np.isfinite(pbf), pbf, worst)
+        pbmask = cm.is_best((f_clean, pbf_clean), sense)
         pb[pbmask] = moved[pbmask]
-        pbf[pbmask] = f[pbmask]
+        pbf[pbmask] = f_clean[pbmask]
         return pb, pbf

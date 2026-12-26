@@ -34,7 +34,7 @@ class EfficientRobustGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
 
     a_initial: cm.Argument[float, (0.0, 3.0), 2.0]
     a_final: cm.Argument[float, (0.0, 3.0), 0.0]
-    miu_factor: cm.Argument[float, (1.0, 2.0), 1.0001]
+    miu_factor: cm.Argument[float, (1.0, 2.0), 1.5]
 
     def initialize(self, ctx: Context) -> None:
         """Seed the pack uniformly inside the bounds.
@@ -53,20 +53,28 @@ class EfficientRobustGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         x = cm.cast(pop.X[:n], float)
+        f = cm.cast(pop.F[:n], float)
         order = cm.cast(pop.sort[:n])
 
         low, high = self.bounds(bounds)
         span = high - low
-        alpha = (
-            x[order[0]] + rng.standard_normal(bounds.ndim) * self.MUTATION_SCALE * span
-        )
-        alpha = np.clip(alpha, low, high)
-        leaders = np.vstack([alpha, x[order[1:3]]])
+        alpha_idx = order[0]
+        alpha = x[alpha_idx]
+        alpha_fit = float(f[alpha_idx])
+        cand = alpha + rng.standard_normal(bounds.ndim) * self.MUTATION_SCALE * span
+        cand = np.clip(cand, low, high)
+        cand_fit = float(self.score(ctx.buff, cand[None, :])[0])
+        if self.beats(cand_fit, alpha_fit, ctx.sense):
+            alpha = cand
+        rest_idx = order[1:3]
+        if rest_idx.size < 2:
+            rest_idx = np.resize(order, 3)[1:3]
+        leaders = np.vstack([alpha, x[rest_idx]])
 
-        span = self.a_initial - self.a_final
-        a = self.a_final + span * (1.0 - t) ** self.miu_factor
+        a_span = self.a_initial - self.a_final
+        a = self.a_final + a_span * (1.0 - t) ** self.miu_factor
 
         a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, float(a))
 

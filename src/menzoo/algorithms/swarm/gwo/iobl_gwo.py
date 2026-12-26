@@ -41,18 +41,38 @@ class ImprovedOppositionBasedLearningGreyWolfOptimizer(GreyWolfOptimizerOperator
         n = pop.size
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, a)
 
         low, high = self.bounds(bounds)
         new_x = self.hunt(x, leaders, a_mat, c_mat)
+        self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
 
         half = n // 2
         if half > 0:
-            worst = order[-half:]
-            dyn_low = np.min(x, axis=0)
-            dyn_high = np.max(x, axis=0)
-            new_x[worst] = self.oppose(x[worst], dyn_low, dyn_high)
-        self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
+            cur_x = cm.cast(pop.X[:n], float)
+            cur_f = cm.cast(pop.F[:n], float)
+            cur_order = cm.cast(pop.sort[:n])
+            worst = cur_order[-half:]
+            dyn_low = np.min(cur_x, axis=0)
+            dyn_high = np.max(cur_x, axis=0)
+            opp_worst = self.clip(
+                self.oppose(cur_x[worst], dyn_low, dyn_high), low, high
+            )
+            s_pop = cm.PopulationSwarm(ctx.buff.snapshot)
+            s_pop.compute[np.arange(half)] << opp_worst
+            opp_f = cm.cast(s_pop.F[:half], float)
+            winners = np.array(
+                [
+                    self.beats(float(opp_f[i]), float(cur_f[worst[i]]), ctx.sense)
+                    for i in range(half)
+                ],
+                dtype=bool,
+            )
+            if np.any(winners):
+                pop.assign[worst[winners]] << s_pop.access[np.flatnonzero(winners)]  # ty: ignore[invalid-argument-type]

@@ -34,8 +34,8 @@ class SuccessHistoryAdaptiveDifferentialEvolution(DifferentialEvolutionOperatorM
 
     miu_f: cm.Argument[float, (0.0, 1.0), 0.5]
     miu_cr: cm.Argument[float, (0.0, 1.0), 0.5]
-    memory_size: cm.Argument[int, (2, 100), 10]
-    p_best: cm.Argument[float, (0.0, 1.0), 0.11]
+    memory_size: cm.Argument[int, (2, 100), 100]
+    p_best: cm.Argument[float, (0.0, 1.0), 0.2]
 
     mem_f: cm.Variable[np.ndarray]
     mem_cr: cm.Variable[np.ndarray]
@@ -66,6 +66,8 @@ class SuccessHistoryAdaptiveDifferentialEvolution(DifferentialEvolutionOperatorM
         Args:
             e: current epoch index.
             ctx: run context."""
+        pop = cm.PopulationSwarm(ctx.buff)
+        n = pop.size
         mem_f, mem_cr, mem_idx, arch = self.shade_step(
             e,
             ctx,
@@ -75,6 +77,8 @@ class SuccessHistoryAdaptiveDifferentialEvolution(DifferentialEvolutionOperatorM
             cm.cast(self.mem_cr, float),
             int(self.mem_idx),
             cm.cast(self.archive),
+            p_min=2.0 / n,
+            p_max=float(self.p_best),
         )
         self.mem_f, self.mem_cr = mem_f, mem_cr
         self.mem_idx = mem_idx

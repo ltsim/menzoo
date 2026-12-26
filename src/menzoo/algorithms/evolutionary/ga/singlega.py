@@ -15,23 +15,21 @@ __all__ = ["SinglePointMutationGeneticAlgorithm"]
 class SinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
     """Single-point-crossover genetic algorithm (continuous genes).
 
-    Holland, J. H. (1992). *Adaptation in Natural and Artificial Systems*.
-    MIT Press.
+    Holland, J. H. (1975); Goldberg, D. E. (1989); Michalewicz, Z. (1996).
 
     As `GeneticAlgorithm` but the crossover scheme is pinned to
-    single-point: one cut point splices real-valued gene segments. The
-    mutation probability defaults higher (``0.8``).
+    single-point: one interior cut point splices real-valued gene segments
+    to yield two complementary offspring per pair.
 
     Attributes:
-        pc: row crossover probability.
+        pc: pair crossover probability.
         pm: per-gene mutation probability.
         selection: parent-selection scheme (``tournament`` default).
-        k_way: tournament size as a fraction of the population."""
+        k_way: tournament size (integer ``>= 1``, or fraction of the
+            population when ``< 1``)."""
 
     pc: cm.Argument[float, (0.0, 1.0), 0.95]
-    # REVIEW(cmenlab): pm is per gene, so 0.8 perturbs most genes (the other GA
-    # REVIEW(cmenlab): classes use 0.025) -> confirm the intended default.
-    pm: cm.Argument[float, (0.0, 1.0), 0.8]
+    pm: cm.Argument[float, (0.0, 1.0), 0.025]
     selection: cm.Argument[str, SELECTION_DEFAULT]
     k_way: cm.Argument[float, (0.0, 1.0), 0.2]
 
@@ -47,7 +45,8 @@ class SinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
         """Run one single-point genetic generation.
 
         Pipeline in order: select parents, cross with a single cut, mutate
-        the chosen genes; clip into the bounds; keep the greedy winners.
+        the chosen genes; clip into the bounds; replace the population
+        generationally.
 
         Args:
             e: current epoch index.
@@ -72,4 +71,4 @@ class SinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
             "one_point",
             n,
         )
-        self.greedy(ctx.buff, pop, self.clip(kids, low, high), ctx.sense)
+        pop.compute << self.clip(kids, low, high)
