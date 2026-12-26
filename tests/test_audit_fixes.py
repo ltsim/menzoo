@@ -252,3 +252,24 @@ def test_info_draws_the_better_individual_once(monkeypatch) -> None:
     monkeypatch.setattr(cls, "evolve", spy)
     solve("WeightedMeanOfVectors", epochs=10)
     assert len(draws) == 10
+
+
+def test_child_drawing_hand_pressure_uses_the_problem_bounds(monkeypatch) -> None:
+    cls = ALGORITHMS["ChildDrawingDevelopmentOptimization"].model_class
+    draw, greedy = cls.draw, cls.greedy  # ty: ignore[missing-attribute]
+    drawn, taken = [], []
+
+    def spy_draw(*args):
+        drawn.append(np.array(draw(*args)))
+        return drawn[-1].copy()
+
+    def spy_greedy(buff, pop, candidates, sense):
+        rows = np.clip(drawn[-1], 100.0, 200.0)
+        taken.append(int(np.sum(np.all(np.isclose(candidates, rows), axis=1))))
+        greedy(buff, pop, candidates, sense)
+
+    monkeypatch.setattr(cls, "draw", staticmethod(spy_draw))
+    monkeypatch.setattr(cls, "greedy", staticmethod(spy_greedy))
+    # a box far from zero: a pressure drawn in [0, pop_size) never reaches it
+    solve("ChildDrawingDevelopmentOptimization", box=[(100.0, 200.0)] * 5)
+    assert sum(taken) > 0

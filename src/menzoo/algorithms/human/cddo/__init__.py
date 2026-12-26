@@ -113,13 +113,14 @@ class ChildDrawingDevelopmentOptimization(
         k = min(int(self.pattern_size), n)
         pattern = x[order[:k]]
         new_x = x.copy()
-        hand = rng.integers(0, n, n)
+        low, high = self.bounds(bounds)
         r1 = rng.random((n, ndim))
         r2 = rng.random((n, ndim))
         drawn = self.draw(x, pl, gbest, gr, r1, r2, lr, sr)
         for i in range(n):
             pp = int(rng.integers(0, ndim))
-            if x[i, pp] <= float(hand[i]):
+            # hand pressure is drawn inside the problem bounds (paper Eq. 2)
+            if x[i, pp] <= rng.uniform(low[pp], high[pp]):
                 new_x[i] = drawn[i]
                 lr = float(rng.integers(6, 11)) / 10.0
                 sr = float(rng.integers(6, 11)) / 10.0
@@ -131,7 +132,6 @@ class ChildDrawingDevelopmentOptimization(
                 lr = float(rng.integers(0, 6)) / 10.0
                 sr = float(rng.integers(0, 6)) / 10.0
         self.lr, self.sr = lr, sr
-        low, high = self.bounds(bounds)
         new_x = self.clip(new_x, low, high)
         before = cm.cast(pop.F[:n], float)
         self.greedy(ctx.buff, pop, new_x, ctx.sense)
