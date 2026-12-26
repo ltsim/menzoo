@@ -64,13 +64,11 @@ class GridSearchOperatorMixin(OperatorMixin):
             grid points ``(count, ndim)`` in bounded coordinates."""
         ndim = low.size
         total = int(levels) ** ndim
-        indices = (np.arange(start, start + count, dtype=np.int64) % total).astype(
-            np.int64
-        )
+        # Python integers: ``levels ** ndim`` overflows int64 in high dimensions.
+        rem = np.array([(int(start) + k) % total for k in range(count)], dtype=object)
         digits = np.empty((count, ndim), dtype=float)
-        rem = indices.copy()
         for j in range(ndim):
-            digits[:, j] = rem % levels
+            digits[:, j] = (rem % levels).astype(float)
             rem //= levels
         units = digits / float(levels - 1)
         return np.asarray(

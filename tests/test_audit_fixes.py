@@ -82,3 +82,8 @@ def test_tug_of_war_keeps_moving_with_non_finite_fitness(name, value) -> None:
 def test_virus_colony_search_handles_large_populations(name) -> None:
     best, _ = solve(name, epochs=2, pop_size=400)
     assert np.isfinite(best)
+
+
+def test_grid_search_handles_grids_beyond_int64() -> None:
+    best, _ = solve("GridSearch", box=BOX * 8, epochs=3)
+    assert np.isfinite(best)

@@ -57,7 +57,7 @@ class GridSearch(GridSearchOperatorMixin):
         Args:
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
-        n = pop.size
+        n = int(pop.size)  # a numpy int cannot take a modulus this large
         low, high = self.bounds(ctx.bounds)
         levels = int(self.grid_size)
         cand = self.grid_batch(0, n, levels, low, high)
@@ -71,7 +71,7 @@ class GridSearch(GridSearchOperatorMixin):
             e: current epoch index.
             ctx: run context."""
         pop = cm.PopulationSwarm(ctx.buff)
-        n = pop.size
+        n = int(pop.size)  # a numpy int cannot take a modulus this large
         low, high = self.bounds(ctx.bounds)
         levels = int(self.grid_size)
         start = int(self.next_index)
