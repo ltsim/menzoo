@@ -66,11 +66,13 @@ class QuantumBehavedParticleSwarmOptimization(
 
     Attributes:
         beta: contraction-expansion coefficient (shrinks over the run).
-        pbest: personal-best position of each particle, updated on improvement."""
+        pbest: personal-best position of each particle, updated on improvement.
+        pbest_f: fitness of each personal best."""
 
     beta: cm.Argument[float, (0.0, 2.0), 0.75]
 
     pbest: cm.Variable[np.ndarray]
+    pbest_f: cm.Variable[np.ndarray]
 
     def initialize(self, ctx: Context) -> None:
         """Seed the swarm uniformly and record the initial personal bests.
@@ -80,6 +82,7 @@ class QuantumBehavedParticleSwarmOptimization(
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
         self.pbest = cm.cast(pop.X[: pop.size]).copy()
+        self.pbest_f = cm.cast(pop.F[: pop.size], float).copy()
 
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one quantum-behaved particle swarm generation.
@@ -88,8 +91,8 @@ class QuantumBehavedParticleSwarmOptimization(
         attractors, decays ``beta``, samples the next positions through
         `sample`
           ,
-        scores them in a snapshot buffer, keeps the improving rows and
-        updates ``pbest`` to the sampled positions where they improved.
+        moves every particle there, whether or not it improves, and updates
+        ``pbest`` only where the new position is better.
 
         Args:
             e: current epoch index (drives the ``beta`` decay).
@@ -100,10 +103,15 @@ class QuantumBehavedParticleSwarmOptimization(
         t = e / ctx.epochs
         x = cm.cast(pop.X[:n], float)
         pb = cm.cast(self.pbest)
+        pb_f = cm.cast(self.pbest_f, float)
         if pb.shape != (n, ndim):
-            pb = x.copy()
-        order = cm.cast(pop.sort[:n])
-        best = x[order[0]]
+            pb, pb_f = x.copy(), cm.cast(pop.F[:n], float).copy()
+
+        def rank(fitness: np.ndarray) -> np.ndarray:
+            value = self.cost(fitness, ctx.sense)
+            return np.where(np.isfinite(value), value, np.inf)
+
+        best = pb[int(np.argmin(rank(pb_f)))]
         mbest = np.mean(pb, axis=0)
         phi = rng.random((n, ndim))
         attract = phi * pb + (1.0 - phi) * best
@@ -112,10 +120,8 @@ class QuantumBehavedParticleSwarmOptimization(
         signs = np.where(rng.random((n, ndim)) < self.SIGN_COIN, 1.0, -1.0)
         new_x = self.sample(x, attract, mbest, rng.random((n, ndim)), signs, beta)
         cand = self.clip(new_x, low, high)
-        n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
-        n_pop.compute << cand
-        idx = cm.cast(cm.is_best((n_pop.F, pop.F), ctx.sense))
-        hits = np.zeros(n, dtype=bool)
-        hits[idx] = True
-        pop.assign[hits] << n_pop.access[hits]  # ty: ignore[invalid-argument-type]
-        self.pbest = np.where(hits[:, None], cand, pb)
+        pop.compute << cand
+        new_f = cm.cast(pop.F[:n], float).copy()
+        improved = rank(new_f) < rank(pb_f)
+        self.pbest = np.where(improved[:, None], cand, pb)
+        self.pbest_f = np.where(improved, new_f, pb_f)

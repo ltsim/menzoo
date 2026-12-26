@@ -341,3 +341,20 @@ def test_sailfish_are_the_fittest_agents(monkeypatch, name) -> None:
     solve(name)
     assert checks
     assert all(checks)
+
+
+def test_qpso_moves_every_particle_and_keeps_personal_bests(monkeypatch) -> None:
+    def read(model, pop):
+        return (
+            np.array(pop.X, dtype=float),
+            np.array(pop.F, dtype=float),
+            np.array(model.pbest),
+        )
+
+    records = watch_epochs(monkeypatch, "QuantumBehavedParticleSwarmOptimization", read)
+    best = np.array([[sphere(x) for x in pbest] for _, _, pbest in records])
+    assert np.all(np.diff(best, axis=0) <= 0.0)
+    # a particle is allowed to leave its personal best
+    assert any(not np.allclose(x, pbest) for x, _, pbest in records)
+    for x, fitness, _ in records:
+        np.testing.assert_allclose(fitness, [sphere(row) for row in x])
