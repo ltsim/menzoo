@@ -60,3 +60,9 @@ def test_fireworks_survives_non_finite_fitness(value) -> None:
 def test_invasive_weed_survives_non_finite_fitness(value) -> None:
     best, _ = solve("InvasiveWeedOptimization", holes(value))
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_atom_search_does_not_collapse_to_the_centre(value) -> None:
+    seen = visited("AtomSearchOptimization", holes(value))
+    assert not np.any(np.all(np.abs(seen) < 1e-9, axis=1))

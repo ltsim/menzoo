@@ -100,7 +100,7 @@ class AtomSearchOptimization(AtomSearchOptimizationOperatorMixin):
         order = cm.cast(pop.sort[:n])
         gbest = np.asarray(x[int(order[0])], dtype=float)
 
-        value = self.cost(f, ctx.sense)
+        value = self.finite_cost(f, ctx.sense)
         spread = np.max(value) - np.min(value) + 1e-12
         raw = np.exp(-(value - np.max(value)) / spread)
         mass = raw / (np.sum(raw) + 1e-12)
