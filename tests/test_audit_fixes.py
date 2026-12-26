@@ -54,3 +54,9 @@ def test_ant_lion_survives_non_finite_fitness(name, value) -> None:
 def test_fireworks_survives_non_finite_fitness(value) -> None:
     best, _ = solve("FireworksAlgorithm", holes(value))
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_invasive_weed_survives_non_finite_fitness(value) -> None:
+    best, _ = solve("InvasiveWeedOptimization", holes(value))
+    assert np.isfinite(best)

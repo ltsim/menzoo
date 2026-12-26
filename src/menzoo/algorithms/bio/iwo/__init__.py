@@ -98,23 +98,17 @@ class InvasiveWeedOptimization(InvasiveWeedOptimizationOperatorMixin):
         sigma = (1.0 - e / ctx.epochs) ** int(self.exponent) * (
             float(self.sigma_start) - float(self.sigma_end)
         ) + float(self.sigma_end)
-        f_best = (
-            float(np.min(f))
-            if str(ctx.sense).lower().startswith("min")
-            else float(np.max(f))
-        )
-        f_worst = (
-            float(np.max(f))
-            if str(ctx.sense).lower().startswith("min")
-            else float(np.min(f))
-        )
+        value = self.finite_cost(cm.cast(f, float), ctx.sense)
+        v_best, v_worst = float(np.min(value)), float(np.max(value))
         cap = max(1, int(np.sqrt(n)))
 
         positions = [cm.cast(row, dtype=float) for row in x]
         fitness: list[float] = [float(v) for v in f]
         for i in range(n):
-            denom = f_best - f_worst
-            ratio = float(rng.random()) if denom == 0.0 else (f[i] - f_worst) / denom
+            denom = v_best - v_worst
+            ratio = (
+                float(rng.random()) if denom == 0.0 else (value[i] - v_worst) / denom
+            )
             s = min(
                 cap,
                 int(
