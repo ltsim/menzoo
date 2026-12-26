@@ -64,29 +64,29 @@ class ProbabilisticBeesAlgorithm(BeesAlgorithmOperatorMixin):
         shrink = 1.0 - self.RADIUS_SHRINK * e / ctx.epochs
         rows = []
         spreads = []
+        owners = []
         if n_el > 0:
-            f = self.cost(cm.cast(pop.F[:n_el], float), ctx.sense)
+            f = self.finite_cost(cm.cast(pop.F[:n], float)[order[:n_el]], ctx.sense)
             span = float(np.max(f) - np.min(f)) + 1e-12
             w = (np.max(f) - f + 1e-12) / span
             w = w / (np.sum(w) + 1e-12)
             picks = rng.choice(n_el, n_el * n_be_el, p=w)
             rows.append(elite[picks])
+            owners.append(picks)
             spreads.append(np.full(len(picks), float(self.radius) * shrink))
         if selected.shape[0] > 0:
             rows.append(np.repeat(selected, n_be_sel, axis=0))
+            owners.append(n_el + np.repeat(np.arange(len(selected)), n_be_sel))
             spreads.append(
                 np.full(selected.shape[0] * n_be_sel, float(self.radius) * shrink)
             )
         sites = np.vstack(rows)
+        owner = np.concatenate(owners)
         noise = rng.uniform(-1.0, 1.0, sites.shape)
         cand = self.beesa_search(sites, np.concatenate(spreads)[:, None], noise)
         low, high = self.bounds(bounds)
         cand = self.clip(cand, low, high)
-        for s in range(0, cand.shape[0], n):
-            chunk = cand[s : s + n]
-            self.greedy(ctx.buff, pop, chunk, ctx.sense)
-        x = cm.cast(pop.X[:n], float)
-        order = cm.cast(pop.sort[:n])
-        if order.shape[0] < n:
-            fresh = rng.uniform(low, high, (n - order.shape[0], ndim))
-            self.greedy(ctx.buff, pop, np.vstack([x, fresh])[:n], ctx.sense)
+        self.settle_sites(ctx.buff, pop, cand, owner, order[:n_sel], ctx.sense)
+        rest = np.asarray(order[n_sel:])
+        if rest.size:  # the bees left without a site scout at random
+            pop.compute[rest] << rng.uniform(low, high, (rest.size, ndim))

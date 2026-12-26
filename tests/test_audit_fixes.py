@@ -372,3 +372,38 @@ def test_ssdo_guides_towards_the_elite_mean_of_each_dimension(monkeypatch) -> No
     monkeypatch.setattr(cls, "ssdo_velocity", staticmethod(spy))
     solve("SocialSkiDriverOptimization")
     assert set(shapes) == {(5,)}
+
+
+@pytest.mark.parametrize("name", ["BeesAlgorithm", "ProbabilisticBeesAlgorithm"])
+def test_bees_settle_each_site_and_scout_the_rest(monkeypatch, name) -> None:
+    cls = ALGORITHMS[name].model_class
+    search = cls.beesa_search  # ty: ignore[missing-attribute]
+    evolve = cls.evolve
+    sent = {}
+
+    def spy_search(sites, spread, noise):
+        sent["sites"] = np.array(sites)
+        sent["cand"] = np.clip(np.array(search(sites, spread, noise)), -10.0, 10.0)
+        return sent["cand"].copy()
+
+    def check(self, e, ctx):
+        pop = cm.PopulationSwarm(ctx.buff)
+        x, f = np.array(pop.X, dtype=float), np.array(pop.F, dtype=float)
+        evolve(self, e, ctx)
+        after_x, after_f = np.array(pop.X), np.array(pop.F)
+        order = np.argsort(f, kind="stable")
+        for row in order[:5]:  # 2 elite + 3 selected sites by default
+            mine = np.all(sent["sites"] == x[row], axis=1)
+            found = [sphere(c) for c in sent["cand"][mine]]
+            np.testing.assert_allclose(after_f[row], min([f[row], *found]))
+        for row in order[5:]:  # everyone else scouts a new random point
+            assert not np.allclose(after_x[row], x[row])
+
+    monkeypatch.setattr(cls, "beesa_search", staticmethod(spy_search))
+    monkeypatch.setattr(cls, "evolve", check)
+    solve(name)
+
+
+def test_probabilistic_bees_survive_non_finite_fitness() -> None:
+    best, _ = solve("ProbabilisticBeesAlgorithm", holes(np.nan))
+    assert np.isfinite(best)

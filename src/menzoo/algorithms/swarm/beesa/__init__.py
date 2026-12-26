@@ -71,10 +71,10 @@ class BeesAlgorithm(BeesAlgorithmOperatorMixin):
 
                 Pipeline: pick elite and selected sites from the ranked colony, send
         ``n_bees_elite``/``n_bees_selected`` foragers to each with a shrinking
-                radius, greedily score every batch, and re-scout any survivors with
-                random positions when the colony shrinks.
+        radius, move each site to its best forager when it improves, and send
+        the remaining bees to random positions.
 
-                Args:
+        Args:
                     e: current epoch index (sets the search radius).
                     ctx: run context."""
         pop = cm.PopulationSwarm(ctx.buff)
@@ -99,15 +99,17 @@ class BeesAlgorithm(BeesAlgorithmOperatorMixin):
                 np.full(selected.shape[0] * n_be_sel, float(self.radius) * shrink)
             )
         sites = np.vstack(rows)
+        owner = np.concatenate(
+            [
+                np.repeat(np.arange(n_el), n_be_el),
+                n_el + np.repeat(np.arange(len(selected)), n_be_sel),
+            ]
+        )
         noise = rng.uniform(-1.0, 1.0, sites.shape)
         cand = self.beesa_search(sites, np.concatenate(spreads)[:, None], noise)
         low, high = self.bounds(bounds)
         cand = self.clip(cand, low, high)
-        for s in range(0, cand.shape[0], n):
-            chunk = cand[s : s + n]
-            self.greedy(ctx.buff, pop, chunk, ctx.sense)
-        x = cm.cast(pop.X[:n], float)
-        order = cm.cast(pop.sort[:n])
-        if order.shape[0] < n:
-            fresh = rng.uniform(low, high, (n - order.shape[0], ndim))
-            self.greedy(ctx.buff, pop, np.vstack([x, fresh])[:n], ctx.sense)
+        self.settle_sites(ctx.buff, pop, cand, owner, order[:n_sel], ctx.sense)
+        rest = np.asarray(order[n_sel:])
+        if rest.size:  # the bees left without a site scout at random
+            pop.compute[rest] << rng.uniform(low, high, (rest.size, ndim))
