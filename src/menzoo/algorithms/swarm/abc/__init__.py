@@ -66,15 +66,17 @@ class ArtificialBeeColony(ArtificialBeeColonyOperatorMixin):
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
-        self.trials = np.zeros(pop.size, dtype=float)
+        self.trials = np.zeros(pop.size, dtype=int)
 
     def evolve(self, e: int, ctx: Context) -> None:
-        """Run one ABC epoch: employed, onlooker, then scout phase.
+        """Run one canonical ABC epoch: employed, onlooker, then scout phase.
 
-        Pipeline: employed bees perturb toward a random partner and update
-        the trial counters; onlookers re-sample the highest-quality sources
-        proportionally to a median-relative fitness; the worst source is
-        re-randomised by a scout when its trial counter passes ``limit``.
+        Pipeline: employed bees perturb one random dimension toward a random
+        companion ``k != i`` and update trial counters; onlookers sequentially
+        select food sources proportionally to canonical fitness, perturb one
+        random dimension, evaluate a single row, and greedily update source
+        and counter; the source with the highest trial count is abandoned and
+        re-randomised unconditionally when it exceeds ``limit``.
 
         Args:
             e: current epoch index.
@@ -82,41 +84,70 @@ class ArtificialBeeColony(ArtificialBeeColonyOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n, ndim = pop.size, bounds.ndim
-        x = cm.cast(pop.X[:n], float)
         low, high = self.bounds(bounds)
 
-        partner_idx = rng.integers(0, n, n)
-        for i in range(n):
-            if partner_idx[i] == i:
-                partner_idx[i] = (i + 1) % n
-        phi = rng.uniform(-1.0, 1.0, (n, ndim)) * float(self.sf)
-        cand = self.clip(self.employed_step(x, x[partner_idx], phi), low, high)
-        improved = self.greedy_mask(ctx.buff, pop, cand, ctx.sense)
-
-        trials = cm.cast(self.trials, float)
+        trials = cm.cast(self.trials, int).copy()
         if trials.shape != (n,):
-            trials = np.zeros(n, dtype=float)
-        trials = np.where(improved, 0.0, trials + 1.0)
+            trials = np.zeros(n, dtype=int)
 
+        # Employed bee phase: perturb one random dimension per food source.
+        x = cm.cast(pop.X[:n], float).copy()
+        idx = np.arange(n)
+        if n > 1:
+            k_idx = rng.integers(0, n - 1, n)
+            k_idx = np.where(k_idx >= idx, k_idx + 1, k_idx)
+        else:
+            k_idx = np.zeros(n, dtype=int)
+        j_idx = rng.integers(0, ndim, n)
+        phi = rng.uniform(-1.0, 1.0, n) * float(self.sf)
+        cand = x.copy()
+        step = self.employed_step(x[idx, j_idx], x[k_idx, j_idx], phi)
+        cand[idx, j_idx] = np.clip(step, low[j_idx], high[j_idx])
+        improved = self.greedy_mask(ctx.buff, pop, cand, ctx.sense)
+        trials = np.where(improved, 0, trials + 1)
+
+        # Onlooker bee phase: canonical fitness and sequential selection.
         f = cm.cast(pop.F[:n], float)
-        mid = np.median(f)
-        better_mid = self.better_mask(f, np.full_like(f, mid), ctx.sense)
-        fit = np.where(better_mid, 1.0 / (1.0 + np.abs(f)), np.abs(f))
-        prob = fit / (np.sum(fit) + 1e-12)
-        pick = rng.choice(n, n, p=prob / (np.sum(prob) + 1e-12))
-        phi2 = rng.uniform(-1.0, 1.0, (n, ndim)) * float(self.sf)
-        cand2 = self.clip(self.employed_step(x[pick], x, phi2), low, high)
-        full = cm.cast(pop.X[:n], float)
-        full[pick] = cand2
-        improved2 = self.greedy_mask(ctx.buff, pop, full, ctx.sense)
-        for p in pick:
-            trials[p] = 0.0 if improved2[p] else trials[p] + 1.0 / n
+        c = self.cost(f, ctx.sense)
+        fit = np.where(c >= 0.0, 1.0 / (1.0 + c), 1.0 + np.abs(c))
+        fit_sum = float(np.sum(fit))
+        if not np.isfinite(fit_sum) or fit_sum <= 0.0:
+            weights = np.full(n, 1.0 / n, dtype=float)
+        else:
+            weights = fit / fit_sum
 
-        worst = int(cm.worst_index(cm.cast(pop.F[:n], float), ctx.sense))
-        if trials[worst] > int(self.limit):
+        s_pop = cm.PopulationSwarm(ctx.buff.snapshot)
+        for _ in range(n):
+            i = self.roulette(rng, weights)
+            k = int(rng.integers(0, n - 1)) if n > 1 else 0
+            if n > 1 and k >= i:
+                k += 1
+            j = int(rng.integers(0, ndim))
+            phi_i = float(rng.uniform(-1.0, 1.0)) * float(self.sf)
+            row = cm.cast(pop.X[i], float).copy()
+            xk_j = float(cm.cast(pop.X[k], float)[j])
+            val = row[j] + phi_i * (row[j] - xk_j)
+            row[j] = float(np.clip(val, low[j], high[j]))
+            s_pop.compute[np.array([0])] << row[None, :]
+            f_cand = float(s_pop.F[0])
+            if self.beats(f_cand, float(pop.F[i]), ctx.sense):
+                pop.assign[np.array([i])] << s_pop.access[np.array([0])]  # ty: ignore[invalid-argument-type]
+                trials[i] = 0
+                c_i = float(self.cost(np.asarray(f_cand, dtype=float), ctx.sense))
+                fit[i] = 1.0 / (1.0 + c_i) if c_i >= 0.0 else 1.0 + abs(c_i)
+                fit_sum = float(np.sum(fit))
+                if not np.isfinite(fit_sum) or fit_sum <= 0.0:
+                    weights = np.full(n, 1.0 / n, dtype=float)
+                else:
+                    weights = fit / fit_sum
+            else:
+                trials[i] += 1
+
+        # Scout bee phase: abandon the source with highest trial count.
+        max_idx = int(np.argmax(trials))
+        if int(trials[max_idx]) > int(self.limit):
             fresh = rng.uniform(low, high, (1, ndim))
-            solo = cm.cast(pop.X[:n], float)
-            solo[worst] = fresh[0]
-            self.greedy(ctx.buff, pop, self.clip(solo, low, high), ctx.sense)
-            trials[worst] = 0.0
+            pop.compute[np.array([max_idx])] << fresh
+            trials[max_idx] = 0
+
         self.trials = trials

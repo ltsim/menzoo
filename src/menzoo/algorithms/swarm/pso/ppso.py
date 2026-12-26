@@ -23,10 +23,10 @@ class PhasorParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         `ParticleSwarmOptimization` in that the random
         coefficients are replaced by phasor angles: with per-particle angle
     ``d``, $ee = |cos d|^aa$ and $tt = |sin d|^bb$ where $aa = 2 sin d$
-        and $bb = 2 cos d$; the angles advance by $|aa + bb| * 2 pi$ and the
-        velocity limit oscillates as $|cos d|^2 * span$. The true phasor
-        formulation (angles, per-agent oscillating ``vmax`` and greedily
-        updated positions) is kept identical.
+        and $bb = 2 cos d$; the angles advance by
+        $|cos d + sin d| * 2 pi$ mod $2 pi$ and the velocity limit
+        oscillates as $|cos d|^2 * span$. Particles move under free flight
+        so the cognitive term ``pbest - x`` remains active.
 
     Attributes:
         vel: per-particle velocity drawn uniformly on seeding.
@@ -60,7 +60,7 @@ class PhasorParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         self.pbest = cm.cast(pop.X[: pop.size], float).copy()
         self.pbest_f = cm.cast(pop.F[: pop.size], float).copy()
         self.delta = ctx.rng.uniform(0.0, 2.0 * np.pi, pop.size)
-        best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+        best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
         self.gbest = cm.cast(self.pbest)[best_idx].copy()
         self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
 
@@ -91,7 +91,7 @@ class PhasorParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
             self.pbest = x.copy()
             self.pbest_f = cm.cast(pop.F[:n], float).copy()
             self.delta = rng.uniform(0.0, 2.0 * np.pi, n)
-            best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+            best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
             self.gbest = cm.cast(self.pbest)[best_idx].copy()
             self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
         low, high = self.bounds(bounds)
@@ -99,30 +99,30 @@ class PhasorParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         delta = cm.cast(self.delta, float)
         aa = 2.0 * np.sin(delta)
         bb = 2.0 * np.cos(delta)
-        ee = np.abs(np.cos(delta)) ** aa
-        tt = np.abs(np.sin(delta)) ** bb
+        ee = np.maximum(np.abs(np.cos(delta)), 1e-12) ** aa
+        tt = np.maximum(np.abs(np.sin(delta)), 1e-12) ** bb
         gb = np.asarray(
             np.asarray(self.pbest)[
-                int(cm.best_index(np.asarray(self.pbest_f), ctx.sense))
+                self.safe_best_index(np.asarray(self.pbest_f), ctx.sense)
             ],
             dtype=float,
         )
         vmax = (np.abs(np.cos(delta)) ** 2)[:, None] * span + 1e-12
         v = self.phasor(x, cm.cast(self.pbest), gb, ee, tt, np.asarray(vmax))
         self.vel = v
-        self.delta = delta + np.abs(aa + bb) * 2.0 * np.pi
+        self.delta = (delta + np.abs(np.cos(delta) + np.sin(delta)) * 2.0 * np.pi) % (
+            2.0 * np.pi
+        )
         new_x = self.clip(x + v, low, high)
-        n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
-        n_pop.compute << new_x
-        mask = cm.is_best((n_pop.F, pop.F), ctx.sense)
-        pop.assign[mask] << n_pop.access[mask]  # ty: ignore[invalid-argument-type]
-        moved = cm.cast(pop.X[:n], float)
-        f = cm.cast(pop.F[:n], float)
-        pbmask = cm.is_best((f, cm.cast(self.pbest_f)), ctx.sense)
-        self.pbest[pbmask] = moved[pbmask]
-        self.pbest_f[pbmask] = f[pbmask]
+        self.pbest, self.pbest_f = self._track_bests(
+            pop,
+            new_x,
+            cm.cast(self.pbest),
+            cm.cast(self.pbest_f),
+            ctx.sense,
+        )
         pbest_fitness = cm.cast(self.pbest_f)
-        best_idx = int(cm.best_index(pbest_fitness, ctx.sense))
+        best_idx = self.safe_best_index(pbest_fitness, ctx.sense)
         best_fitness = float(pbest_fitness[best_idx])
         if self.beats(best_fitness, float(cm.cast(self.gbest_f)), ctx.sense):
             self.gbest = cm.cast(self.pbest)[best_idx].copy()

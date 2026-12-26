@@ -34,6 +34,15 @@ class ChaoticGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
 
     cstate: cm.Variable[np.ndarray]
 
+    @staticmethod
+    def _seed_cstate(rng: np.random.Generator, shape: tuple[int, ...]) -> np.ndarray:
+        state = rng.uniform(1e-3, 1.0 - 1e-3, shape)
+        for fixed in (0.25, 0.5, 0.75):
+            mask = np.isclose(state, fixed, atol=1e-6)
+            if np.any(mask):
+                state[mask] = np.clip(state[mask] + 1e-3, 1e-3, 1.0 - 1e-3)
+        return state
+
     def initialize(self, ctx: Context) -> None:
         """Seed the pack and the chaotic state vector.
 
@@ -42,13 +51,7 @@ class ChaoticGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
         n = pop.size
-        # REVIEW(cmenlab): every entry starts at the same value and the map is
-        # REVIEW(cmenlab): deterministic, so all wolves, leaders and dimensions share
-        # REVIEW(cmenlab): one A and C (tested: 1 distinct value) -> seed the state
-        # REVIEW(cmenlab): per entry from ctx.rng.
-        self.cstate = np.full(
-            (2, n, 3, ctx.bounds.ndim), self.initial_chaotic_value, dtype=float
-        )
+        self.cstate = self._seed_cstate(ctx.rng, (2, n, 3, ctx.bounds.ndim))
 
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one chaotic grey-wolf generation.
@@ -60,16 +63,17 @@ class ChaoticGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         bounds = ctx.bounds
         n = pop.size
         if self.cstate.shape != (2, n, 3, bounds.ndim):
-            self.cstate = np.full(
-                (2, n, 3, bounds.ndim), self.initial_chaotic_value, dtype=float
-            )
+            self.cstate = self._seed_cstate(ctx.rng, (2, n, 3, bounds.ndim))
         self.cstate = self.chaos(cm.cast(self.cstate), str(self.chaotic_name))
 
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         a_mat = a * (self.COEFFICIENT_SCALE * self.cstate[0] - self.COEFFICIENT_CENTER)
         c_mat = self.COEFFICIENT_SCALE * self.cstate[1]
 

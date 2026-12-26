@@ -23,13 +23,14 @@ class HierarchicalParticleSwarmOptimizationTimeVaryingAccelerationCoefficients(
     Evolutionary Computation*, 8(3), 240-255.
 
     Differs from
-    `ParticleSwarmOptimization` in that the cognitive
-    coefficient decays (``c1_max -> c1_min``) and the social coefficient
-    grows (``c2_min -> c2_max``) linearly over the run, shifting the swarm
-    from personal exploration to social convergence.
+    `ParticleSwarmOptimization` in that the inertia term is removed
+    (Eq. 9), the cognitive coefficient decays (``c1_max -> c1_min``) and
+    the social coefficient grows (``c2_min -> c2_max``) linearly over the
+    run, and any stagnant velocity component (``v == 0``) is
+    reinitialized to ``± rand() * v_reinit(t)`` with ``v_reinit`` decaying
+    linearly from ``vmax`` to ``0.1 * vmax``.
 
     Attributes:
-        w: inertia weight.
         c1_max: initial cognitive acceleration coefficient.
         c1_min: final cognitive acceleration coefficient.
         c2_max: final social acceleration coefficient.
@@ -40,7 +41,6 @@ class HierarchicalParticleSwarmOptimizationTimeVaryingAccelerationCoefficients(
         gbest: historical global-best position, refreshed when improved.
         gbest_f: fitness of the historical global best."""
 
-    w: cm.Argument[float, (0.0, 1.5), 0.729]
     c1_max: cm.Argument[float, (0.0, 4.0), 2.5]
     c1_min: cm.Argument[float, (0.0, 4.0), 0.5]
     c2_max: cm.Argument[float, (0.0, 4.0), 2.5]
@@ -64,7 +64,7 @@ class HierarchicalParticleSwarmOptimizationTimeVaryingAccelerationCoefficients(
         self.vel = np.zeros((pop.size, ctx.bounds.ndim), dtype=float)
         self.pbest = cm.cast(pop.X[: pop.size], float).copy()
         self.pbest_f = cm.cast(pop.F[: pop.size], float).copy()
-        best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+        best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
         self.gbest = cm.cast(self.pbest)[best_idx].copy()
         self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
 
@@ -84,39 +84,42 @@ class HierarchicalParticleSwarmOptimizationTimeVaryingAccelerationCoefficients(
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         c1 = float(self.c1_max) - (float(self.c1_max) - float(self.c1_min)) * t
         c2 = float(self.c2_min) + (float(self.c2_max) - float(self.c2_min)) * t
         x = cm.cast(pop.X[:n], float)
-        gb = np.asarray(
-            np.asarray(self.pbest)[
-                int(cm.best_index(np.asarray(self.pbest_f), ctx.sense))
-            ],
-            dtype=float,
-        )
         if cm.cast(self.vel).shape != (n, bounds.ndim):
             self.vel = np.zeros((n, bounds.ndim), dtype=float)
             self.pbest = x.copy()
             self.pbest_f = cm.cast(pop.F[:n], float).copy()
-            best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+            best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
             self.gbest = cm.cast(self.pbest)[best_idx].copy()
             self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
+        gb = np.asarray(
+            np.asarray(self.pbest)[
+                self.safe_best_index(np.asarray(self.pbest_f), ctx.sense)
+            ],
+            dtype=float,
+        )
         low, high = self.bounds(bounds)
         vmax = (high - low) * self.VELOCITY_CLAMP + 1e-12
-        # REVIEW(cmenlab): from memory of Ratnaweera et al. (2004), check the paper:
-        # REVIEW(cmenlab): HPSO-TVAC has no inertia term and re-initialises stalled
-        # REVIEW(cmenlab): velocities; neither is done here.
         v = self.velocity(
             x,
             cm.cast(self.vel),
             cm.cast(self.pbest),
             gb,
-            float(self.w),
+            0.0,
             c1,
             c2,
             rng.random((n, bounds.ndim)),
             rng.random((n, bounds.ndim)),
         )
+        stalled = v == 0.0
+        if np.any(stalled):
+            v_reinit = vmax * (1.0 - 0.9 * t)
+            signs = np.where(rng.random((n, bounds.ndim)) < 0.5, -1.0, 1.0)
+            rand_reinit = signs * rng.random((n, bounds.ndim)) * v_reinit
+            v = np.where(stalled, rand_reinit, v)
         self.vel = np.clip(v, -vmax, vmax)
         new_x = self.clip(x + cm.cast(self.vel), low, high)
         self.pbest, self.pbest_f = self._track_bests(
@@ -127,7 +130,7 @@ class HierarchicalParticleSwarmOptimizationTimeVaryingAccelerationCoefficients(
             ctx.sense,
         )
         pbest_fitness = cm.cast(self.pbest_f)
-        best_idx = int(cm.best_index(pbest_fitness, ctx.sense))
+        best_idx = self.safe_best_index(pbest_fitness, ctx.sense)
         best_fitness = float(pbest_fitness[best_idx])
         if self.beats(best_fitness, float(cm.cast(self.gbest_f)), ctx.sense):
             self.gbest = cm.cast(self.pbest)[best_idx].copy()

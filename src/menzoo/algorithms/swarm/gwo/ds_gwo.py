@@ -52,17 +52,17 @@ class DiversityEnhancedGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         x = cm.cast(pop.X[:n], float)
         f = cm.cast(pop.F[:n], float)
         order = cm.cast(pop.sort[:n])
-        alpha, beta = x[order[0]], x[order[1]]
+        alpha = x[order[0]]
+        beta = x[order[1 if n > 1 else 0]]
 
-        # REVIEW(cmenlab): pop_size < n_groups leaves empty groups and best_index
-        # REVIEW(cmenlab): raises ValueError (tested) -> use min(n_groups, n).
-        groups = np.array_split(rng.permutation(n), self.n_groups)
+        n_groups = min(int(self.n_groups), n)
+        groups = np.array_split(rng.permutation(n), n_groups)
         guides = np.empty_like(x)
         for group in groups:
             best = group[int(cm.best_index(f[group], ctx.sense))]
             guides[group] = x[best]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         a_mat, c_mat = self.coefficients(rng, n, 3, ndim, a)
         new_x = self.grouped(x, alpha, beta, guides, a_mat, c_mat)
 

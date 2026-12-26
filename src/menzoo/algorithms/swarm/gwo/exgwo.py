@@ -41,9 +41,12 @@ class ExpandedGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         n = pop.size
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = np.vstack([x[order[:3]], np.mean(x, axis=0, keepdims=True)])
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = np.vstack([x[idx], np.mean(x, axis=0, keepdims=True)])
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         a_mat, c_mat = self.coefficients(rng, n, 4, bounds.ndim, a)
 
         low, high = self.bounds(bounds)

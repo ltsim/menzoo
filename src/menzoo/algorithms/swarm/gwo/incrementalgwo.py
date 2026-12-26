@@ -1,6 +1,7 @@
 """IncrementalGreyWolfOptimizer"""
 
 import cmenpy as cm
+import numpy as np
 from cmenpy.context import Context
 
 from menzoo.algorithms.swarm.gwo.operators import (
@@ -19,7 +20,9 @@ class IncrementalGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
     37(1), 509-532.
 
     The ``A`` coefficients are amplified by ``explore_factor`` early in
-    the run to widen exploration.
+    the run to widen exploration. Note: simplified adaptive ``A``-scaling
+    variant inspired by the incremental model of Seyyedabbasi & Kiani
+    (2021).
 
     Attributes:
         explore_factor: early exploration multiplier."""
@@ -43,10 +46,13 @@ class IncrementalGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
         a = self.CONTROL_A_START - self.CONTROL_A_START * t
         a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, a)

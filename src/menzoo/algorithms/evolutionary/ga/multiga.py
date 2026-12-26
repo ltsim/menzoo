@@ -15,18 +15,18 @@ __all__ = ["MultiPointMutationGeneticAlgorithm"]
 class MultiPointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
     """Multi-point-crossover genetic algorithm (continuous genes).
 
-    Holland, J. H. (1992). *Adaptation in Natural and Artificial Systems*.
-    MIT Press.
+    De Jong, K. A. (1975); Goldberg, D. E. (1989); Michalewicz, Z. (1996).
 
     As `SinglePointMutationGeneticAlgorithm` but generalised to
-    multi-point crossover;``n_points`` controls how many cut points are
-    drawn.
+    multi-point crossover; ``n_points`` controls how many interior cut points
+    are drawn.
 
     Attributes:
-        pc: row crossover probability.
+        pc: pair crossover probability.
         pm: per-gene mutation probability.
         selection: parent-selection scheme (``tournament`` default).
-        k_way: tournament size as a fraction of the population.
+        k_way: tournament size (integer ``>= 1``, or fraction of the
+            population when ``< 1``).
         n_points: number of cut points."""
 
     pc: cm.Argument[float, (0.0, 1.0), 0.95]
@@ -47,8 +47,8 @@ class MultiPointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
         """Run one multi-point genetic generation.
 
         Pipeline in order: select parents, cross with ``n_points`` cuts,
-        mutate the chosen genes; clip into the bounds; keep the greedy
-        winners.
+        mutate the chosen genes; clip into the bounds; replace the population
+        generationally.
 
         Args:
             e: current epoch index.
@@ -74,4 +74,4 @@ class MultiPointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
             n,
             int(self.n_points),
         )
-        self.greedy(ctx.buff, pop, self.clip(kids, low, high), ctx.sense)
+        pop.compute << self.clip(kids, low, high)

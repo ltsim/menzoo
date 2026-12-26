@@ -25,14 +25,20 @@ Operator inventory:
   inertia-weighted velocity update (``@cm.vectorize``; every gene is an
   elementwise function of the position, the velocity, the personal/global
   bests and the two random matrices).
+* `velocity_cognitive`
+  — exemplar-only velocity update without a global-best term
+  (``@cm.vectorize``; used by ``CL_PSO``).
 * `phasor`
   — phasor
   velocity update (``@cm.precompile(parallel=True)``; rows are
   independent, but the per-particle phasor coefficients ``ee``/``tt`` and
   the per-gene velocity limit rule out an elementwise ufunc).
+* `safe_best_index` — find the best finite fitness index, ignoring
+  ``NaN``/``inf`` (``@staticmethod``).
 * `_track_bests` — score a
-  moved block and update the personal bests (``@staticmethod``; uses the
-  kernel buffer, so it is orchestration rather than math).
+  moved block and update the personal bests with non-finite sanitization
+  (``@staticmethod``; uses the kernel buffer, so it is orchestration
+  rather than math).
 *``uniform``/``clip``/``greedy``/``beats``—
   inherited seeding, bound repair, snapshot selection and the scalar
   improvement test from
@@ -80,6 +86,14 @@ class ParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
     *Proceedings of ICNN'95 - International Conference on Neural
     Networks*, 4, 1942-1948.
 
+    Shi, Y., & Eberhart, R. (1998). A modified particle swarm optimizer.
+    *Proceedings of the 1998 IEEE International Conference on Evolutionary
+    Computation*, 69-73.
+
+    Eberhart, R., & Shi, Y. (2000). Comparing inertia weights and
+    constriction factors in particle swarm optimization. *Proceedings of
+    the 2000 Congress on Evolutionary Computation*, 1, 84-88.
+
     The reference variant: the inertia ``w`` and the cognitive/social
     coefficients ``c1``/``c2`` stay constant, velocities are clamped to
     $0.2 * span$.
@@ -116,10 +130,8 @@ class ParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         self.vel = np.zeros((pop.size, ctx.bounds.ndim), dtype=float)
         self.pbest = cm.cast(pop.X[: pop.size], float).copy()
         self.pbest_f = cm.cast(pop.F[: pop.size], float).copy()
-        # REVIEW(cmenlab): a NaN fitness wins argmin/argmax and a NaN pbest is never
-        # REVIEW(cmenlab): replaced, so gbest sticks at NaN (tested) -> map NaN to the
-        # REVIEW(cmenlab): worst value. Same in all PSO variants.
-        best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+        # Map non-finite fitnesses to worst value so NaN never poisons gbest.
+        best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
         self.gbest = cm.cast(self.pbest)[best_idx].copy()
         self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
 
@@ -139,19 +151,19 @@ class ParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
         x = cm.cast(pop.X[:n], float)
-        gb = np.asarray(
-            np.asarray(self.pbest)[
-                int(cm.best_index(np.asarray(self.pbest_f), ctx.sense))
-            ],
-            dtype=float,
-        )
         if cm.cast(self.vel).shape != (n, bounds.ndim):
             self.vel = np.zeros((n, bounds.ndim), dtype=float)
             self.pbest = x.copy()
             self.pbest_f = cm.cast(pop.F[:n], float).copy()
-            best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+            best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
             self.gbest = cm.cast(self.pbest)[best_idx].copy()
             self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
+        gb = np.asarray(
+            np.asarray(self.pbest)[
+                self.safe_best_index(np.asarray(self.pbest_f), ctx.sense)
+            ],
+            dtype=float,
+        )
         low, high = self.bounds(bounds)
         vmax = (high - low) * self.VELOCITY_CLAMP + 1e-12
         v = self.velocity(
@@ -175,7 +187,7 @@ class ParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
             ctx.sense,
         )
         pbest_fitness = cm.cast(self.pbest_f)
-        best_idx = int(cm.best_index(pbest_fitness, ctx.sense))
+        best_idx = self.safe_best_index(pbest_fitness, ctx.sense)
         best_fitness = float(pbest_fitness[best_idx])
         if self.beats(best_fitness, float(cm.cast(self.gbest_f)), ctx.sense):
             self.gbest = cm.cast(self.pbest)[best_idx].copy()

@@ -1,41 +1,42 @@
 """Genetic algorithm (GA) family.
 
-A continuous genetic algorithm keeps a population of real-valued
-chromosomes. Parents are chosen by tournament, roulette or uniform random
-selection; offspring come from uniform, one-point, multi-point or
-arithmetic crossover plus masked Gaussian mutation; and children replace
-their parents greedily per index, so the best fitness never degrades. The
-single- and multi-point variants pin the crossover scheme, while the elite
-variants always reserve the top ``elite_best`` fraction of slots for the
-current elite and let children compete only for the rest.
+A continuous (real-coded) genetic algorithm keeps a population of real-valued
+chromosomes. Parents are chosen by tournament, roulette or random selection;
+offspring come from uniform, one-point, multi-point or arithmetic crossover
+plus masked Gaussian mutation; and the new generation replaces the parents
+(canonical generational replacement). The single- and multi-point variants pin
+the crossover scheme, while the elite variants preserve the top ``elite_best``
+fraction of the current population without re-evaluating it and replace the
+remaining slots unconditionally with the new offspring.
 
 Balance
     Exploration comes from the selection pressure and the crossover and
-    mutation kicks; exploitation comes from the per-index greedy
-    replacement (and, in the elite variants, from freezing the best
-    fraction so it can never be lost).
+    mutation operators; exploitation comes from selection pressure (and, in
+    the elite variants, from preserving the best fraction so it can never be
+    lost).
 
-Operator inventory (all vectorized):
+Operator inventory:
 
-* `select_parents`
-  — tournament,
-  roulette or random parent selection (``@staticmethod``, needs
-``ctx.rng``).
-* `crossover_rows`
-  — the configured
-  crossover applied row-wise (``@staticmethod``).
-* `children`
-  — one breeding pass
-  (``@staticmethod``).
-*``arith_blend``/``perturb``— inherited arithmetic crossover and
-  masked Gaussian mutation kernels.
-*``clip``/``bounds``/``greedy``— inherited bound repair, bound
-  expansion and elitist selection from
-  [`OperatorMixin`][menzoo.operators.OperatorMixin].
+* `select_parents` — tournament, roulette or random parent selection
+  (``@staticmethod``, needs ``ctx.rng``).
+* `crossover_rows` — the configured crossover yielding two complementary
+  children per parent pair.
+* `children` — one breeding pass.
+* ``arith_blend`` / ``perturb`` — inherited arithmetic crossover and masked
+  Gaussian mutation kernels.
+* ``clip`` / ``bounds`` / ``greedy`` — inherited bound repair, bound expansion
+  and elitist selection from [`OperatorMixin`][menzoo.operators.OperatorMixin].
 
-Reference
-    Holland, J. H. (1992). *Adaptation in Natural and Artificial Systems*.
-    MIT Press."""
+References
+----------
+    Holland, J. H. (1975). *Adaptation in Natural and Artificial Systems*.
+    University of Michigan Press.
+    Goldberg, D. E. (1989). *Genetic Algorithms in Search, Optimization, and
+    Machine Learning*. Addison-Wesley.
+    De Jong, K. A. (1975). *An Analysis of the Behavior of a Class of Genetic
+    Adaptive Systems*. PhD thesis, University of Michigan.
+    Michalewicz, Z. (1996). *Genetic Algorithms + Data Structures = Evolution
+    Programs*. Springer."""
 
 import cmenpy as cm
 from cmenpy.context import Context
@@ -70,21 +71,21 @@ __all__ = [
 
 @cm.template
 class GeneticAlgorithm(GeneticAlgorithmOperatorMixin):
-    """Continuous genetic algorithm with generational replacement.
+    """Continuous genetic algorithm with canonical generational replacement.
 
-    Holland, J. H. (1992). *Adaptation in Natural and Artificial Systems*.
-    MIT Press.
+    Holland, J. H. (1975); Goldberg, D. E. (1989); Michalewicz, Z. (1996).
 
     The reference variant. Parents are chosen by ``selection``
     (tournament/roulette/random), offspring come from ``crossover``
     (uniform/one_point/multi_points/arithmetic) plus Gaussian mutation, and
-    children replace their parents greedily per index (elitist).
+    the clipped offspring replace the previous generation.
 
     Attributes:
-        pc: row crossover probability.
+        pc: pair crossover probability.
         pm: per-gene mutation probability.
         selection: parent-selection scheme (``tournament`` default).
-        k_way: tournament size as a fraction of the population.
+        k_way: tournament size (integer ``>= 1``, or fraction of the
+            population when ``< 1``).
         crossover: crossover scheme (``uniform`` default)."""
 
     pc: cm.Argument[float, (0.0, 1.0), 0.95]
@@ -104,10 +105,9 @@ class GeneticAlgorithm(GeneticAlgorithmOperatorMixin):
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one genetic generation.
 
-        Pipeline in order: select parents, cross the chosen rows, mutate
-        the chosen genes (`children`
-          );
-        clip into the bounds; keep the greedy winners.
+        Pipeline in order: select parents, cross the chosen pairs, mutate
+        the chosen genes (`children`); clip into the bounds; replace the
+        population generationally.
 
         Args:
             e: current epoch index.
@@ -132,4 +132,4 @@ class GeneticAlgorithm(GeneticAlgorithmOperatorMixin):
             str(self.crossover),
             n,
         )
-        self.greedy(ctx.buff, pop, self.clip(kids, low, high), ctx.sense)
+        pop.compute << self.clip(kids, low, high)

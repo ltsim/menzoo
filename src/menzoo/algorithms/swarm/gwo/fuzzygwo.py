@@ -23,8 +23,10 @@ class FuzzyGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         The alpha/beta/delta pulls are blended with time-varying weights
         through `weighted`
           :
-        ``"increase"``shifts emphasis toward alpha over the run,
-    ``"decrease"``mirrors the profile.
+        ``"increase"`` shifts emphasis toward alpha over the run,
+    ``"decrease"`` mirrors the profile. Note: uses linear interpolation
+    of the leader weights as a simplified approximation of the fuzzy
+    inference system in Rodriguez et al. (2017).
 
         Attributes:
             BASE_WEIGHTS: leader weights at the first epoch.
@@ -63,10 +65,13 @@ class FuzzyGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = x[idx]
 
         base = np.array(self.BASE_WEIGHTS)
         if str(self.fuzzy_name) == "decrease":
