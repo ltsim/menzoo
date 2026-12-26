@@ -187,3 +187,23 @@ def test_dragonfly_keeps_its_step_and_aligns_with_neighbours(monkeypatch) -> Non
     delta, _, ali, coh = (np.vstack(column) for column in zip(*calls, strict=True))
     assert np.any(delta != 0.0)
     assert not np.allclose(ali, coh)
+
+
+def assert_fitness_matches_position(monkeypatch, name) -> None:
+    def shifted(x):
+        return sphere(x - 1.3)
+
+    def read(_, pop):
+        return np.array(pop.X, dtype=float), np.array(pop.F, dtype=float)
+
+    records = watch_epochs(
+        monkeypatch, name, read, epochs=150, pop_size=12, target=shifted
+    )
+    for positions, fitness in records:
+        np.testing.assert_allclose(fitness, [shifted(x) for x in positions])
+
+
+def test_elitist_tlbo_stores_the_fitness_of_each_position(monkeypatch) -> None:
+    assert_fitness_matches_position(
+        monkeypatch, "ElitistTeachingLearningBasedOptimization"
+    )

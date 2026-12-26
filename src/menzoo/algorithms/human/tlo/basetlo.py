@@ -70,5 +70,5 @@ class ElitistTeachingLearningBasedOptimization(
         _, uniq = np.unique(np.round(x, 10), axis=0, return_index=True)
         dup = np.setdiff1d(np.arange(n), uniq)
         if len(dup):
-            x[dup] = rng.uniform(low, high, (len(dup), ctx.bounds.ndim))
-            self.greedy(ctx.buff, pop, self.clip(x, low, high), ctx.sense)
+            # ``x`` is a view of ``pop.X``: write through compute so ``F`` follows
+            pop.compute[dup] << rng.uniform(low, high, (len(dup), ctx.bounds.ndim))
