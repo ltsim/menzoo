@@ -88,5 +88,7 @@ class ModifiedBatAlgorithm(BatAlgorithmOperatorMixin):
         improved = np.zeros(n, dtype=bool)
         improved[idx] = True
         loud = np.where(improved, loud * self.LOUDNESS_DECAY, loud)
-        rate = np.where(improved, rate * (1.0 - np.exp(-self.PULSE_GROWTH * e)), rate)
+        # Yang (2010), Eq. 6: the rate is rebuilt from r_0, not compounded
+        grown = float(self.pulse_rate) * (1.0 - np.exp(-self.PULSE_GROWTH * (e + 1)))
+        rate = np.where(improved, grown, rate)
         self.velocity, self.loud, self.rate = vel, loud, rate

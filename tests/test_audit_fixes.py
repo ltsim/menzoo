@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cmenpy as cm
 import numpy as np
 import pytest
 
@@ -125,3 +126,28 @@ def test_too_small_population_is_rejected_clearly(name, minimum) -> None:
         solve(name, pop_size=minimum - 1)
     best, _ = solve(name, pop_size=minimum)
     assert np.isfinite(best)
+
+
+def watch_epochs(monkeypatch, name, read, epochs=15, pop_size=20, target=sphere):
+    """Run ``name`` and collect ``read(model, population)`` after every epoch."""
+    cls = ALGORITHMS[name].model_class
+    evolve = cls.evolve
+    records = []
+
+    def spy(self, e, ctx):
+        evolve(self, e, ctx)
+        records.append(read(self, cm.PopulationSwarm(ctx.buff)))
+
+    monkeypatch.setattr(cls, "evolve", spy)
+    solve(name, target, epochs=epochs, pop_size=pop_size)
+    return records
+
+
+@pytest.mark.parametrize(
+    "name", ["BatAlgorithm", "AdaptiveBatAlgorithm", "ModifiedBatAlgorithm"]
+)
+def test_bat_pulse_rate_grows_from_its_initial_value(monkeypatch, name) -> None:
+    rates = watch_epochs(monkeypatch, name, lambda m, _: np.array(m.rate))
+    # r_i = r_0 (1 - exp(-gamma t)) with t >= 1, or r_0 before the first improvement
+    assert np.min(rates) >= 0.5 * (1.0 - np.exp(-0.9)) - 1e-12
+    assert np.max(rates) <= 0.5

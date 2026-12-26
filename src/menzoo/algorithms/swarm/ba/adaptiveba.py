@@ -92,5 +92,7 @@ class AdaptiveBatAlgorithm(BatAlgorithmOperatorMixin):
         alpha = float(self.alpha)
         gamma = float(self.gamma)
         loud = np.where(improved, loud * alpha, loud)
-        rate = np.where(improved, rate * (1.0 - np.exp(-gamma * e)), rate)
+        # Yang (2010), Eq. 6: the rate is rebuilt from r_0, not compounded
+        grown = float(self.pulse_rate) * (1.0 - np.exp(-gamma * (e + 1)))
+        rate = np.where(improved, grown, rate)
         self.velocity, self.loud, self.rate = vel, loud, rate
