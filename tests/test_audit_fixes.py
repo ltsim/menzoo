@@ -171,3 +171,19 @@ def test_slime_weights_follow_the_fitness_rank(monkeypatch, name) -> None:
 
     monkeypatch.setattr(cls, "evolve", check)
     solve(name)
+
+
+def test_dragonfly_keeps_its_step_and_aligns_with_neighbours(monkeypatch) -> None:
+    cls = ALGORITHMS["DragonflyOptimization"].model_class
+    do_step = cls.do_step  # ty: ignore[missing-attribute]
+    calls = []
+
+    def spy(*args):
+        calls.append([np.array(a) for a in args[:4]])
+        return do_step(*args)
+
+    monkeypatch.setattr(cls, "do_step", staticmethod(spy))
+    solve("DragonflyOptimization", epochs=30)
+    delta, _, ali, coh = (np.vstack(column) for column in zip(*calls, strict=True))
+    assert np.any(delta != 0.0)
+    assert not np.allclose(ali, coh)

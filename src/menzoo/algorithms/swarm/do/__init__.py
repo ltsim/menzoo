@@ -45,7 +45,12 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
 
     The reference variant: the neighbourhood radius grows over the run;
     dragonflies with neighbours follow the five-factor step
-    (`do_step`) while isolated ones jump with a Levy flight."""
+    (`do_step`) while isolated ones jump with a Levy flight.
+
+    Attributes:
+        delta: step vector of every dragonfly, carried between epochs."""
+
+    delta: cm.Variable[np.ndarray]
 
     def initialize(self, ctx: Context) -> None:
         """Seed the swarm uniformly inside the bounds.
@@ -54,6 +59,7 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
+        self.delta = np.zeros((pop.size, ctx.bounds.ndim), dtype=float)
 
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one dragonfly generation.
@@ -88,6 +94,7 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
         f_, e_ = self.BEHAVIOUR_SCALE * rng.random(), my_c
         delta_max = span / self.DELTA_MAX_DIVISOR
 
+        delta = cm.cast(self.delta, float)
         new_x = x.copy()
         new_delta = np.zeros_like(x)
         for i in range(n):
@@ -96,7 +103,7 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
             if len(neigh) > 1:
                 px = x[neigh]
                 sep = np.sum(px - x[i], axis=0)
-                ali = np.mean(px - x[i], axis=0)
+                ali = np.mean(delta[neigh], axis=0)
                 coh = np.mean(px, axis=0) - x[i]
             else:
                 sep = np.zeros(ndim)
@@ -114,7 +121,7 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
             )
             if len(neigh) > 1 or bool(np.all(np.abs(x[i] - gbest) <= r)):
                 step = self.do_step(
-                    np.zeros((1, ndim)),
+                    delta[i : i + 1],
                     sep[None, :],
                     ali[None, :],
                     coh[None, :],
@@ -134,4 +141,5 @@ class DragonflyOptimization(DragonflyOptimizationOperatorMixin):
                 jump = self.levy(rng, (ndim,), beta=self.LEVY_BETA) * x[i]
                 new_delta[i] = np.zeros(ndim)
                 new_x[i] = x[i] + jump
+        self.delta = new_delta
         self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
