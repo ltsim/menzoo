@@ -96,3 +96,9 @@ def test_grid_search_handles_grids_beyond_int64() -> None:
 def test_scoring_blocks_larger_than_the_population(name, pop_size) -> None:
     best, _ = solve(name, pop_size=pop_size)
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize("pop_size", [2, 3])
+def test_fire_hawk_accepts_tiny_populations(pop_size) -> None:
+    best, _ = solve("FireHawkOptimization", pop_size=pop_size)
+    assert np.isfinite(best)

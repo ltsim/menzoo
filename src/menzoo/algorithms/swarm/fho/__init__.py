@@ -71,7 +71,7 @@ class FireHawkOptimization(FireHawkOptimizationOperatorMixin):
         order = cm.cast(pop.sort[:n])
         gbest = x[order[0]]
 
-        n_hawks = max(int(rng.integers(1, n // 5 + 1)), 1)
+        n_hawks = max(int(rng.integers(1, max(n // 5 + 1, 2))), 1)
         n_hawks = min(n_hawks, n - 1)
         fh = x[order[:n_hawks]]
         pr = x[order[n_hawks:]]
