@@ -1,0 +1,50 @@
+"""Regressions for the faults found by the canonical audit."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from menzoo import ALGORITHMS
+from menzoo.operators import finite_cost
+
+BOX = [(-10.0, 10.0)] * 5
+
+
+def sphere(x):
+    return float(np.sum(x * x))
+
+
+def holes(value):
+    """Sphere that returns ``value`` on part of the box."""
+    return lambda x: value if x[0] > 3.0 else sphere(x)
+
+
+def solve(name, target=sphere, box=BOX, epochs=15, pop_size=20, **kwargs):
+    model = ALGORITHMS[name](seed=1, **kwargs)
+    return model.solve(target, box, epochs=epochs, pop_size=pop_size)  # ty: ignore[invalid-argument-type]
+
+
+def visited(name, target, epochs=30):
+    seen = []
+
+    def record(x):
+        seen.append(np.array(x, dtype=float))
+        return target(x)
+
+    solve(name, record, epochs=epochs)
+    return np.array(seen)
+
+
+def test_finite_cost_uses_the_worst_finite_value() -> None:
+    values = np.array([1.0, np.nan, 3.0, np.inf])
+    np.testing.assert_array_equal(finite_cost(values, "min"), [1.0, 3.0, 3.0, 3.0])
+    np.testing.assert_array_equal(finite_cost(values, "max"), [-1.0, -1.0, -3.0, -1.0])
+    np.testing.assert_array_equal(finite_cost(values[[1, 3]], "min"), [0.0, 0.0])
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+@pytest.mark.parametrize("name", ["AntLionOptimizer", "DevelopedAntLionOptimizer"])
+def test_ant_lion_survives_non_finite_fitness(name, value) -> None:
+    best, _ = solve(name, holes(value))
+    assert np.isfinite(best)

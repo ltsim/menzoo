@@ -30,6 +30,7 @@ all of them:
 | `SelectionOps` | `uniform` | seed the population uniformly in the bounds |
 | `ComparisonOps` | `beats` | strict sense-aware scalar comparison |
 | `ComparisonOps` | `cost` | fitness in minimization form |
+| `ComparisonOps` | `finite_cost` | see the API reference below |
 | `ComparisonOps` | `improves` | non-strict comparison (ties count as improvement) |
 
 Composition is plain inheritance, so `cm.prepare(model)` walks

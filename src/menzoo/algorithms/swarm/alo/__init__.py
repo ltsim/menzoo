@@ -68,12 +68,9 @@ class AntLionOptimizer(AntLionOptimizerOperatorMixin):
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
         elite = cm.cast(x[order[0]], float)
-        f = cm.cast(pop.F[:n], float)
+        f = self.finite_cost(cm.cast(pop.F[:n], float), ctx.sense)
         span = float(np.max(f) - np.min(f)) + 1e-12
-        if str(ctx.sense).lower().startswith("max"):
-            prob = (f - np.min(f) + 1e-12) / span
-        else:
-            prob = (np.max(f) - f + 1e-12) / span
+        prob = (np.max(f) - f + 1e-12) / span
         prob = prob / (np.sum(prob) + 1e-12)
         guide = x[rng.choice(n, n, p=prob)]
         shrink = (1.0 - e / ctx.epochs) * np.ones(n)

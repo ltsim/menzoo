@@ -53,6 +53,7 @@ __all__ = [
     "chaotic",
     "clip",
     "cost",
+    "finite_cost",
     "greedy",
     "improves",
     "keep_winners",
@@ -312,6 +313,28 @@ def cost(
     return -values if sense == "max" else values
 
 
+def finite_cost(
+    fitness: NDArray[np.float64], sense: Literal["min", "max"]
+) -> NDArray[np.float64]:
+    """`cost` with every non-finite entry replaced by the worst finite one.
+
+    For formulas that normalise fitness: a single ``NaN`` or ``inf`` would
+    otherwise turn every weight into ``NaN``. Returns zeros when no entry is
+    finite.
+
+    Args:
+        fitness: fitness values.
+        sense: ``"min"`` or ``"max"`` (``ctx.sense``).
+
+    Returns:
+        finite fitness in minimization form."""
+    values = cost(fitness, sense)
+    finite = np.isfinite(values)
+    if not finite.any():
+        return np.zeros_like(values)
+    return np.where(finite, values, values[finite].max())
+
+
 def beats(new_fitness: float, old_fitness: float, sense: Literal["min", "max"]) -> bool:
     """Sense-aware scalar improvement test.
 
@@ -554,6 +577,7 @@ class ComparisonOps:
     """
 
     cost = staticmethod(cost)
+    finite_cost = staticmethod(finite_cost)
     beats = staticmethod(beats)
     improves = staticmethod(improves)
 
