@@ -102,3 +102,11 @@ def test_scoring_blocks_larger_than_the_population(name, pop_size) -> None:
 def test_fire_hawk_accepts_tiny_populations(pop_size) -> None:
     best, _ = solve("FireHawkOptimization", pop_size=pop_size)
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize(
+    "name", sorted(n for n in ALGORITHMS if n.endswith("QueuingSearchAlgorithm"))
+)
+def test_queuing_search_accepts_two_agents(name) -> None:
+    best, _ = solve(name, pop_size=2)
+    assert np.isfinite(best)

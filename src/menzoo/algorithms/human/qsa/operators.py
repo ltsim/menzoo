@@ -102,6 +102,18 @@ class QueuingSearchAlgorithmOperatorMixin(OperatorMixin):
         return q1, q2, n - q1 - q2
 
     @staticmethod
+    def top_three(order: NDArray[np.int64]) -> NDArray[np.int64]:
+        """Pick the three best agents, repeating the last when fewer exist.
+
+        Args:
+            order: population order (best first).
+
+        Returns:
+            index array of shape ``(3,)``."""
+        ranks = np.minimum(np.arange(3), len(order) - 1)
+        return np.asarray(order)[ranks]
+
+    @staticmethod
     def business1(
         x: NDArray[np.float64],
         f: NDArray[np.float64],
@@ -129,9 +141,9 @@ class QueuingSearchAlgorithmOperatorMixin(OperatorMixin):
             business-1 candidates ``(pop, ndim)``."""
         cls = QueuingSearchAlgorithmOperatorMixin
         n = x.shape[0]
-        q1, q2, _ = cls.queue_lengths(f[order[:3]], n)
+        q1, q2, _ = cls.queue_lengths(f[cls.top_three(order)], n)
         guides = np.empty_like(x)
-        leaders = x[order[:3]]
+        leaders = x[cls.top_three(order)]
         for i in range(n):
             guides[i] = (
                 leaders[0] if i < q1 else (leaders[1] if i < q1 + q2 else leaders[2])
@@ -194,15 +206,15 @@ class QueuingSearchAlgorithmOperatorMixin(OperatorMixin):
             business-2 candidates ``(pop, ndim)``."""
         cls = QueuingSearchAlgorithmOperatorMixin
         n, ndim = x.shape
-        q1, q2, _ = cls.queue_lengths(f[order[:3]], n)
+        q1, q2, _ = cls.queue_lengths(f[cls.top_three(order)], n)
         pr = (np.arange(n) + 1) / n
-        t1, t2, t3 = (float(v) for v in f[order[:3]])
+        t1, t2, t3 = (float(v) for v in f[cls.top_three(order)])
         cv = (
             t1 / (t2 + t3 + 1e-12)
             if t1 > 1e-5
             else QueuingSearchAlgorithmOperatorMixin.CV_FALLBACK
         )
-        leaders = x[order[:3]]
+        leaders = x[cls.top_three(order)]
         out = x.copy()
         for i in range(n):
             a = leaders[0] if i < q1 else (leaders[1] if i < q1 + q2 else leaders[2])
