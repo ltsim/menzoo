@@ -79,7 +79,8 @@ class WaterCycleAlgorithm(WaterCycleAlgorithmOperatorMixin):
 
         Pipeline: assign every stream to a river (or the sea), flow all
         drops toward their guide and greedily accept the winners, then
-        evaporate rivers that are too close to the sea and rain them to
+        evaporate rivers that are too close to the sea (or, with
+        probability ``RAIN_PROBABILITY``, any river) and replace them with
         random points, shrinking the evaporation threshold.
 
         Args:
@@ -124,10 +125,13 @@ class WaterCycleAlgorithm(WaterCycleAlgorithmOperatorMixin):
         x = cm.cast(pop.X[:n], float)
         order = cm.cast(pop.sort[:n])
         sea = x[order[0]]
+        rained = []
         for k in range(1, nsr):
             dist = float(np.sqrt(np.sum((sea - x[order[k]]) ** 2)))
             if dist < float(self.ecc) or rng.random() < self.RAIN_PROBABILITY:
-                x[order[k]] = rng.uniform(low, high)
-        self.greedy(ctx.buff, pop, self.clip(x, low, high), ctx.sense)
+                rained.append(int(order[k]))
+        if rained:
+            # rain replaces the river whether or not the new point is better
+            pop.compute[np.array(rained)] << rng.uniform(low, high, (len(rained), ndim))
 
         self.ecc = float(self.ecc) - float(self.ecc) / float(ctx.epochs)

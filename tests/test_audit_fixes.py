@@ -214,3 +214,7 @@ def test_elitist_tlbo_stores_the_fitness_of_each_position(monkeypatch) -> None:
 )
 def test_search_and_rescue_restarts_stale_rescuers(monkeypatch, name) -> None:
     assert_fitness_matches_position(monkeypatch, name)
+
+
+def test_water_cycle_rain_moves_rivers(monkeypatch) -> None:
+    assert_fitness_matches_position(monkeypatch, "WaterCycleAlgorithm")
