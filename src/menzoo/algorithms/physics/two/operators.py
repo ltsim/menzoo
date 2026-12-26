@@ -6,7 +6,7 @@ import cmenpy as cm
 import numpy as np
 from numpy.typing import NDArray
 
-from menzoo.operators import OperatorMixin
+from menzoo.operators import OperatorMixin, finite_cost
 from menzoo.typing import FloatMatrix, FloatVector, ScalarFloat
 
 _MUY_K: float = 1.0
@@ -103,6 +103,7 @@ class TugOfWarOptimizationOperatorMixin(OperatorMixin):
 
         Returns:
             friction weights ``(pop,)``."""
+        f = finite_cost(f, "min")
         spread = float(np.max(f) - np.min(f))
         if spread <= 0.0:
             raw = np.asarray(rng.random(n), dtype=float)

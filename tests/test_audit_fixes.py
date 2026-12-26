@@ -66,3 +66,13 @@ def test_invasive_weed_survives_non_finite_fitness(value) -> None:
 def test_atom_search_does_not_collapse_to_the_centre(value) -> None:
     seen = visited("AtomSearchOptimization", holes(value))
     assert not np.any(np.all(np.abs(seen) < 1e-9, axis=1))
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+@pytest.mark.parametrize(
+    "name", sorted(n for n in ALGORITHMS if n.endswith("TugOfWarOptimization"))
+)
+def test_tug_of_war_keeps_moving_with_non_finite_fitness(name, value) -> None:
+    seen = visited(name, holes(value))
+    half = seen[len(seen) // 2 :].round(9)
+    assert len(np.unique(half, axis=0)) > 40
