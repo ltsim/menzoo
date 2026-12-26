@@ -94,12 +94,12 @@ class SailfishOptimizer(SailfishOptimizerOperatorMixin):
         best = x[order[0]]
         atk = self.AP * (1.0 - self.ATTACK_SLOPE * t * self.epsilon)
         injure = np.abs(f - f[order[0]]) / (np.abs(f).max() + 1e-12)
-        elite = x[order[:n]]
+        elite = best  # one elite sailfish guides every sailfish
         low, high = self.bounds(bounds)
         n_sf = max(1, int(n * (1.0 - self.pp)))
         # sailfish are the fittest rows and sardines the rest; each keeps its row
         ranked, hurt = x[order], injure[order]
-        sf_x = self.attack(ranked[:n_sf], best, elite[:n_sf], hurt[:n_sf, None], atk)
+        sf_x = self.attack(ranked[:n_sf], best, elite, hurt[:n_sf, None], atk)
         sd_x = self.evade(ranked[n_sf:], best, rng.random((n - n_sf, ndim)), atk)
         new_x = np.empty_like(x)
         new_x[order] = np.vstack([sf_x, sd_x])

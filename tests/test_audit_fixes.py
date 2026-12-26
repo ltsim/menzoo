@@ -327,7 +327,8 @@ def test_sailfish_are_the_fittest_agents(monkeypatch, name) -> None:
     def spy_attack(x, best, elite, injure, atk):
         rows = len(x)
         fittest = state["x"][state["order"][:rows]]
-        checks.append(np.allclose(x, fittest))
+        leader = fittest[0]
+        checks.append(np.allclose(x, fittest) and np.allclose(elite, leader))
         return attack(x, best, elite, injure, atk)
 
     def spy_evolve(self, e, ctx):
