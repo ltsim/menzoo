@@ -188,7 +188,9 @@ class DwarfMongooseOptimizationAlgorithmOperatorMixin(OperatorMixin):
             gbest = x[int(cm.best_index(cm.cast(pop.F[:n]), ctx.sense))]
             guide = np.repeat(gbest[None, :], n, axis=0)
             up = np.repeat(np.where(new_tau > sm, -1.0, 1.0)[:, None], ndim, axis=1)
-            c3 = self.dmoa_scout(guide, sm[:, None] * x, phi, cfmat, up)
+            # step around gbest: leading rows start there, the others at x
+            step = self.dmoa_scout(guide, sm[:, None] * x, phi, cfmat, up) - guide
+            c3 = np.where(up < 0, guide, x) + step
         else:
             mound = sm[:, None] * np.ones_like(x)
             up = np.full((n, ndim), -1.0 if new_tau > tau else 1.0)

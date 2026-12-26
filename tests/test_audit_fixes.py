@@ -289,3 +289,30 @@ def test_improved_lco_children_do_not_share_one_point(monkeypatch) -> None:
     # the last selection of each epoch holds the search-mechanism children
     per_epoch = len(distinct) // 5
     assert min(distinct[per_epoch - 1 :: per_epoch]) > 15
+
+
+def test_developed_mongoose_non_leading_move_starts_at_its_own_position(
+    monkeypatch,
+) -> None:
+    cls = ALGORITHMS["DevelopedDwarfMongooseOptimizationAlgorithm"].model_class
+    scout, greedy = cls.dmoa_scout, cls.greedy  # ty: ignore[missing-attribute]
+    moves, kept = [], []
+
+    def spy_scout(x, guide, phi, cf, sign):
+        moves.append((np.array(x), np.array(sign)))
+        return scout(x, guide, phi, cf, sign)
+
+    def spy_greedy(buff, pop, candidates, sense):
+        if moves:
+            _, sign = moves.pop()
+            here = np.array(pop.X, dtype=float)
+            rows = sign[:, 0] > 0
+            if rows.any():
+                kept.append(np.mean(np.abs(candidates[rows] - here[rows])))
+        greedy(buff, pop, candidates, sense)
+
+    monkeypatch.setattr(cls, "dmoa_scout", staticmethod(spy_scout))
+    monkeypatch.setattr(cls, "greedy", staticmethod(spy_greedy))
+    solve("DevelopedDwarfMongooseOptimizationAlgorithm", epochs=40)
+    # with cf -> 0 in the last epochs the move from x must vanish
+    assert kept[-1] < 1e-2
