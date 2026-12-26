@@ -63,8 +63,8 @@ class WeightedMeanOfVectors(WeightedMeanOfVectorsOperatorMixin):
         order = cm.cast(pop.sort[:n])
         gbest, gworst = x[order[0]], x[order[-1]]
         f_best, f_worst = float(f[order[0]]), float(f[order[-1]])
-        better = x[order[min(int(rng.integers(2, 6)), n - 1)]]
-        f_better = float(f[order[min(int(rng.integers(2, 6)), n - 1)]])
+        chosen = order[min(int(rng.integers(2, 6)), n - 1)]
+        better, f_better = x[chosen], float(f[chosen])
         low, high = self.bounds(bounds)
 
         alpha = self.ALPHA_SCALE * np.exp(-self.ALPHA_DECAY * e / ctx.epochs)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import cmenpy as cm
 import numpy as np
 import pytest
@@ -218,3 +220,35 @@ def test_search_and_rescue_restarts_stale_rescuers(monkeypatch, name) -> None:
 
 def test_water_cycle_rain_moves_rivers(monkeypatch) -> None:
     assert_fitness_matches_position(monkeypatch, "WaterCycleAlgorithm")
+
+
+def test_info_draws_the_better_individual_once(monkeypatch) -> None:
+    cls = ALGORITHMS["WeightedMeanOfVectors"].model_class
+    evolve = cls.evolve
+    draws = []
+
+    class Rng:
+        def __init__(self, rng):
+            self.rng = rng
+
+        def __getattr__(self, attr):
+            return getattr(self.rng, attr)
+
+        def integers(self, *args, **kwargs):
+            if args == (2, 6):
+                draws.append(args)
+            return self.rng.integers(*args, **kwargs)
+
+    def spy(self, e, ctx):
+        proxy = SimpleNamespace(
+            buff=ctx.buff,
+            rng=Rng(ctx.rng),
+            bounds=ctx.bounds,
+            sense=ctx.sense,
+            epochs=ctx.epochs,
+        )
+        evolve(self, e, proxy)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(cls, "evolve", spy)
+    solve("WeightedMeanOfVectors", epochs=10)
+    assert len(draws) == 10
