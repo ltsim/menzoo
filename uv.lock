@@ -604,7 +604,7 @@ wheels = [
 
 [[package]]
 name = "menzoo"
-version = "2026a1"
+version = "2026a2"
 source = { editable = "." }
 dependencies = [
     { name = "cmenpy" },

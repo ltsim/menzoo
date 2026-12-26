@@ -1,6 +1,6 @@
 [project]
 name = "menzoo"
-version = "2026a1"
+version = "2026a2"
 description = "menzoo - Metaheuristic Evolutionary & Nature-inspired Zoo of Optimization"
 readme = "README.md"
 license = "GPL-3.0-or-later"

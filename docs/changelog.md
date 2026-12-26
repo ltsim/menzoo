@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026a2 (2026-12-26)
+
+* Refined operators in `menzoo.operators` and across:
+    * Mathematics: `rs`.
+    * Physics: `sa` (`gaussiansa`, `swarmsa`, `operators`).
+    * Swarm: `aco`, `acor`, and `bfo` (`abfo`).
+
 ## v2026a1 (2026-12-25)
 
 * Refined attributes, defaults, and operators across the Differential Evolution
