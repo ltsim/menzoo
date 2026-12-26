@@ -84,7 +84,7 @@ class FireworksAlgorithm(FireworksAlgorithmOperatorMixin):
         f = cm.cast(pop.F[:n], float)
         low, high = self.bounds(bounds)
         order = cm.cast(pop.sort[:n])
-        value = self.cost(f, ctx.sense)
+        value = self.finite_cost(f, ctx.sense)
         fmin, fmax = float(value[order[0]]), float(value[order[-1]])
         fsum = float(np.sum(value))
 
