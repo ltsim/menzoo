@@ -93,7 +93,11 @@ class GreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
     The reference variant: three leaders (alpha, beta, delta) guide the
     pack through `hunt` with the control parameter decaying
     $a = 2 - 2t$ over $[2, 0]$, keeping elitist historical memory of
-    the top three wolves."""
+    the top three wolves.
+
+    Attributes:
+        leaders_x: positions of the top three leader wolves ``(3, ndim)``.
+        leaders_f: fitness values of the top three leader wolves ``(3,)``."""
 
     leaders_x: cm.Variable[np.ndarray]
     leaders_f: cm.Variable[np.ndarray]

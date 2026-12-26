@@ -1,5 +1,22 @@
 # Changelog
 
+## v2026a1 (2026-12-25)
+
+* Refined attributes, defaults, and operators across the Differential Evolution
+  family (`de`, `jade`, `shade`, `l_shade`, `sade`, `sap_de`), including
+  updating `wf` bounds to `(0.0, 2.0)`, skipping binomial crossover for
+  `DE/current-to-rand/1` (strategy 5), aligning `L-SHADE` defaults
+  (`memory_size=6`, `arc_rate=2.6`), driving linear population reduction from
+  `ctx.target.nfe / ctx.target.max` when finite, and trimming the external
+  archive to `round(arc_rate * pop.size)`.
+* Refined attributes and operators across classic evolutionary and swarm
+  families:
+    * `ga` (`singlega`, `multiga`, `elitesinglega`, `elitemultiga`,
+      `operators`): canonical generational replacement and elite preservation
+      with two complementary children per parent pair.
+    * `abc`, `gwo` (and variants), and `pso` (and variants including `cl_pso`,
+      `c_pso`, `hpso_tvac`, `ppso`).
+
 ## v2026a0 (2026-12-17)
 
 * **Breaking:** the project is renamed from `cmenpy-collection` to `menzoo`

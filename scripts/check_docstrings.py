@@ -137,7 +137,15 @@ def main() -> int:
                 if tok in doc:
                     errors.append(f"{where}: Sphinx remnant {tok!r}")
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                params = [a.arg for a in node.args.args if a.arg != "self"]
+                params = [
+                    a.arg
+                    for a in (
+                        *node.args.posonlyargs,
+                        *node.args.args,
+                        *node.args.kwonlyargs,
+                    )
+                    if a.arg != "self"
+                ]
                 for name in section_entries(doc, "Args"):
                     if name not in params:
                         errors.append(f"{where}: Args entry {name!r} not in signature")

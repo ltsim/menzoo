@@ -21,7 +21,7 @@ from menzoo.algorithms import (
 )
 from menzoo.runtime import kernels, prepare
 
-__version__ = "2026a0"
+__version__ = "2026a1"
 
 __all__ = [
     "ALGORITHMS",
