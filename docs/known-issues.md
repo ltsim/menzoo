@@ -1,15 +1,24 @@
 # Known issues
 
-Reproduced against `menzoo` 2026a0 with `cmenpy` 2026b2. Read this before
+Reproduced against `menzoo` 2026a2 with `cmenpy` 2026b2. Read this before
 trusting results.
 
-## NaN fitness
+## Non-finite fitness
 
-A candidate scored `NaN` is never replaced by selection, and particle swarm
-variants can lock their global best onto it.
+Selection that only replaces an agent with a better one never replaces an agent
+scored `NaN`, so it stays in the population as dead weight. Differential
+evolution and particle swarm runs show this.
 
-**Workaround:** return `float("inf")` instead of `NaN` when minimising.
-`GeneticAlgorithm(selection="roulette")` accepts neither.
+**Workaround:** return `float("inf")` instead of `NaN` when minimising, except
+with the optimizers below that fail on `inf`.
+
+| Optimizer | Fault |
+| --- | --- |
+| `MultiVerseOptimizer`, `DevelopedMultiVerseOptimizer` | raise `ValueError` if part of the domain returns `NaN` or `inf` |
+| `SuccessHistoryAdaptiveDifferentialEvolution`, `LinearPopulationReductionSuccessHistoryAdaptiveDifferentialEvolution` | never return if part of the domain returns `inf` |
+
+The shared `clip` operator turns a `NaN` position into the centre of the box
+without a warning.
 
 ## Multiobjective runs
 
@@ -20,12 +29,12 @@ need a single fitness and raise `ValueError`.
 
 | Optimizer | Fault |
 | --- | --- |
-| `ArtificialBeeColony` | raises if every candidate scores exactly `0` |
 | `WeightedMeanOfVectors` | divides by zero on flat or integer-valued objectives (NumPy warns; the affected genes are left unchanged) |
-| `ChaoticGreyWolfOptimizer` | every wolf and dimension gets the same coefficients |
-| `DiversityEnhancedGreyWolfOptimizer` | raises if `pop_size` is below `n_groups` |
-| `MultiPointMutationGeneticAlgorithm` | `n_points=1` does no crossover; an odd last cut is ignored |
-| `EliteMultiPointMutationGeneticAlgorithm` | `n_points` is ignored |
 
-Only the grey wolf, particle swarm and genetic algorithm families have had a
-line-by-line review; others may have faults not listed here.
+## Fidelity to the published methods
+
+Passing tests do not show that an optimizer matches its paper. An internal
+review compared most of them with a third-party reference implementation
+rather than the original publication, and found differences that have not been
+corrected. Check an optimizer against its source before citing results as that
+method's.
