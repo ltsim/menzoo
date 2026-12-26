@@ -316,3 +316,29 @@ def test_developed_mongoose_non_leading_move_starts_at_its_own_position(
     solve("DevelopedDwarfMongooseOptimizationAlgorithm", epochs=40)
     # with cf -> 0 in the last epochs the move from x must vanish
     assert kept[-1] < 1e-2
+
+
+@pytest.mark.parametrize("name", ["SailfishOptimizer", "ImprovedSailfishOptimizer"])
+def test_sailfish_are_the_fittest_agents(monkeypatch, name) -> None:
+    cls = ALGORITHMS[name].model_class
+    attack = cls.attack  # ty: ignore[missing-attribute]
+    evolve = cls.evolve
+    state, checks = {}, []
+
+    def spy_attack(x, best, elite, injure, atk):
+        rows = len(x)
+        fittest = state["x"][state["order"][:rows]]
+        checks.append(np.allclose(x, fittest))
+        return attack(x, best, elite, injure, atk)
+
+    def spy_evolve(self, e, ctx):
+        pop = cm.PopulationSwarm(ctx.buff)
+        state["x"] = np.array(pop.X, dtype=float)
+        state["order"] = np.argsort(np.array(pop.F, dtype=float), kind="stable")
+        evolve(self, e, ctx)
+
+    monkeypatch.setattr(cls, "attack", staticmethod(spy_attack))
+    monkeypatch.setattr(cls, "evolve", spy_evolve)
+    solve(name)
+    assert checks
+    assert all(checks)
