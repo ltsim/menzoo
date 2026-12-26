@@ -72,6 +72,8 @@ class NuclearReactionOptimization(NuclearReactionOptimizationOperatorMixin):
         Args:
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
+        if pop.size < 3:
+            raise ValueError("NRO needs pop_size >= 3")
         self.uniform(pop, ctx)
 
     def evolve(self, e: int, ctx: Context) -> None:

@@ -39,6 +39,8 @@ class DevelopedGainingSharingKnowledgeBasedAlgorithm(
         Args:
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
+        if pop.size < 4:
+            raise ValueError("GSKA needs pop_size >= 4")
         self.uniform(pop, ctx)
 
     def evolve(self, e: int, ctx: Context) -> None:

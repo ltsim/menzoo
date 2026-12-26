@@ -110,3 +110,18 @@ def test_fire_hawk_accepts_tiny_populations(pop_size) -> None:
 def test_queuing_search_accepts_two_agents(name) -> None:
     best, _ = solve(name, pop_size=2)
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize(
+    ("name", "minimum"),
+    [
+        ("GainingSharingKnowledgeBasedAlgorithm", 4),
+        ("DevelopedGainingSharingKnowledgeBasedAlgorithm", 4),
+        ("NuclearReactionOptimization", 3),
+    ],
+)
+def test_too_small_population_is_rejected_clearly(name, minimum) -> None:
+    with pytest.raises(ValueError, match="pop_size"):
+        solve(name, pop_size=minimum - 1)
+    best, _ = solve(name, pop_size=minimum)
+    assert np.isfinite(best)
