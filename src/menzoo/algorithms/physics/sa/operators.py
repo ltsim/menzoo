@@ -2,6 +2,8 @@
 
 Vectorized operators shared by every variant in this family."""
 
+from typing import Literal
+
 import cmenpy as cm
 import numpy as np
 from numpy.typing import NDArray
@@ -30,24 +32,25 @@ class SimulatedAnnealingOperatorMixin(OperatorMixin):
         rate: ScalarFloat,
         keep: ScalarFloat,
     ) -> ScalarFloat:
-        """Swarm mutation: span-scaled step kept with probability ``rate``.
+        """Swarm mutation: span-scaled step applied with probability ``rate``.
 
-                One gene proposes ``x + sigma * span``; when the uniform draw
-        ``keep`` is below the mutation ``rate`` the original value is
-                retained instead (mealpy ``SwarmSA`` mutation). Pure
-                per-element arithmetic, so a ``@cm.vectorize``kernel.
+        One gene proposes ``x + sigma * span``; when the uniform draw
+        ``keep`` is below the mutation ``rate`` the mutated step is
+        applied, otherwise the original value is retained (mealpy
+        ``SwarmSA`` mutation). Pure per-element arithmetic, so a
+        ``@cm.vectorize`` kernel.
 
-                Args:
-                    x: current coordinate.
-                    span: spanning vector coordinate (a random point).
-                    sigma: current mutation step size.
-                    rate: mutation probability.
-                    keep: uniform draw in ``[0, 1]``.
+        Args:
+            x: current coordinate.
+            span: spanning vector coordinate (a random perturbation).
+            sigma: current mutation step size.
+            rate: mutation probability.
+            keep: uniform draw in ``[0, 1]``.
 
-                Returns:
-                    mutated or retained coordinate."""
+        Returns:
+            mutated or retained coordinate."""
         step = x + sigma * span
-        return x if keep < rate else step
+        return step if keep < rate else x
 
     @staticmethod
     def accept_single(
@@ -55,32 +58,45 @@ class SimulatedAnnealingOperatorMixin(OperatorMixin):
         cand: NDArray[np.float64],
         cur_f: float,
         temp: float,
-        sense: str,
+        sense: Literal["min", "max"],
         rng: np.random.Generator,
-    ) -> tuple[NDArray[np.float64] | None, float]:
+    ) -> tuple[NDArray[np.float64] | None, float, NDArray[np.float64] | None]:
         """Score one candidate and apply the Metropolis acceptance rule.
 
-                A plain helper (not a kernel): the acceptance draw needs
-        ``ctx.rng``. A candidate at least as good as the incumbent is
-                always accepted; otherwise it is accepted with probability
-        ``exp(-|cur_f - new_f| / max(temp, 1e-12))``.
+        A plain helper (not a kernel): the acceptance draw needs
+        ``ctx.rng``. Evaluates only row 0 of a snapshot buffer. A
+        non-finite candidate is rejected; a finite candidate that beats
+        or ties the incumbent (or replaces a non-finite incumbent) is
+        accepted; otherwise it is accepted with probability
+        ``exp(-min(delta / temp, 709.0))`` when ``temp > 0``.
 
-                Args:
-                    buff: the live kernel buffer (``ctx.buff``).
-                    cand: candidate solution ``(ndim,)``.
-                    cur_f: current solution fitness.
-                    temp: current temperature.
-                    sense:``"min"``or``"max"``(`` ctx.sense``).
-                    rng: the run's random generator (``ctx.rng``).
+        Args:
+            buff: the live kernel buffer (``ctx.buff``).
+            cand: candidate solution ``(ndim,)`` or ``(1, ndim)``.
+            cur_f: current solution fitness.
+            temp: current temperature.
+            sense: ``"min"`` or ``"max"`` (``ctx.sense``).
+            rng: the run's random generator (``ctx.rng``).
 
-                Returns:
-        ``(accepted solution or None, resulting fitness)``."""
+        Returns:
+            ``(accepted solution or None, resulting fitness, accepted row or None)``."""
+        cand_row = np.asarray(cand, dtype=float).reshape(1, -1)
         n_pop = cm.PopulationSwarm(buff.snapshot)
-        n_pop.compute << np.asarray(cand)
+        n_pop.compute[np.array([0])] << cand_row
         new_f = float(cm.cast(n_pop.F[:1], float)[0])
-        if SimulatedAnnealingOperatorMixin.improves(new_f, cur_f, sense):  # ty: ignore[invalid-argument-type]
-            return np.asarray(cand, dtype=float).reshape(-1), new_f
-        prob = float(np.exp(-abs(cur_f - new_f) / max(temp, 1e-12)))
-        if float(rng.random()) < prob:
-            return np.asarray(cand, dtype=float).reshape(-1), new_f
-        return None, cur_f
+        new_row = np.array(n_pop.access[0], dtype=np.float64, copy=True)
+        if not np.isfinite(new_f):
+            return None, cur_f, None
+        if not np.isfinite(cur_f):
+            return cand_row.reshape(-1), new_f, new_row
+        delta = float(
+            SimulatedAnnealingOperatorMixin.cost(np.array([new_f]), sense)[0]
+            - SimulatedAnnealingOperatorMixin.cost(np.array([cur_f]), sense)[0]
+        )
+        if delta <= 0.0:
+            return cand_row.reshape(-1), new_f, new_row
+        if temp <= 0.0:
+            return None, cur_f, None
+        if float(rng.random()) < float(np.exp(-min(delta / temp, 709.0))):
+            return cand_row.reshape(-1), new_f, new_row
+        return None, cur_f, None

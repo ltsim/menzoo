@@ -97,9 +97,12 @@ def clip(
         the clipped matrix (same shape as ``rows``)."""
     for i in range(rows.shape[0]):
         v = rows[i]
-        v = max(v, low[i])
-        v = min(v, high[i])
-        out[i] = v
+        if np.isnan(v):
+            out[i] = 0.5 * (low[i] + high[i])
+        else:
+            v = max(v, low[i])
+            v = min(v, high[i])
+            out[i] = v
 
 
 @cm.reduce
@@ -245,13 +248,12 @@ def greedy(
         n_pop.compute[np.arange(m)] << rows
     else:
         n_pop.compute << rows
-    # REVIEW(cmenlab): a NaN parent is never replaced because NaN comparisons are
-    # REVIEW(cmenlab): False -> map NaN fitness to the worst value for the run's
-    # REVIEW(cmenlab): sense.
-    if m < pop.size:
-        mask = cm.is_best((n_pop.F[:m], pop.F[:m]), sense)
-    else:
-        mask = cm.is_best((n_pop.F, pop.F), sense)
+    worst = np.inf if sense == "min" else -np.inf
+    cand_raw = cm.cast(n_pop.F[:m], float)
+    curr_raw = cm.cast(pop.F[:m], float)
+    cand_f = np.where(np.isfinite(cand_raw), cand_raw, worst)
+    curr_f = np.where(np.isfinite(curr_raw), curr_raw, worst)
+    mask = cm.is_best((cand_f, curr_f), sense)
     pop.assign[mask] << n_pop.access[mask]  # ty: ignore[invalid-argument-type]
 
 

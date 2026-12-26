@@ -25,7 +25,8 @@ class ContinuousAntColonyOptimizationOperatorMixin(OperatorMixin):
     ) -> ScalarFloat:
         """Sample one Gaussian kernel element ``mean + sigma * z``.
 
-                A kernel ``g_l`` is a Gaussian ``N(mu_l, sigma_l^2)`` (paper Eq. 4)
+                A kernel ``g_l`` is a Gaussian ``N(mu_l, sigma_l^2)`` (paper
+                Eqs. (2)-(3); Eq. (4) is ``p_l = omega_l / sum_r omega_r``)
                 and a fresh ant draws $x = mu_l + sigma_l * z$ with ``z`` a
                 standard normal; the block of draws is a pure per-element
                 combination of the centres, widths and normal steps, hence a

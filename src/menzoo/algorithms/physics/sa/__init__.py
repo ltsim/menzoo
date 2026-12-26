@@ -53,68 +53,87 @@ class SimulatedAnnealing(SimulatedAnnealingOperatorMixin):
     by simulated annealing. *Science*, 220(4598), 671-680.
 
     A single current solution is perturbed with the absolute micro-step
-    ``step_size`` and accepted via the Metropolis criterion at
-    temperature $temp_init / (e + 1)$.
+    ``step_size`` and accepted via the Metropolis criterion under
+    geometric cooling ``T_{e+1} = cooling_rate * T_e``. Runs ``L_k = 1``
+    Markov step per epoch under ``cmenpy``'s epoch loop.
 
     Attributes:
         temp_init: initial temperature.
+        cooling_rate: geometric cooling factor per epoch.
         step_size: absolute Gaussian micro-step scale.
         cur_x: Current walker position.
-        cur_f: Current walker fitness."""
+        cur_f: Current walker fitness.
+        temp: Current temperature."""
 
     temp_init: cm.Argument[float, (1.0, 10000.0), 100.0]
-    step_size: cm.Argument[float, (-100.0, 100.0), 0.1]
+    cooling_rate: cm.Argument[float, (1e-4, 0.9999), 0.99]
+    step_size: cm.Argument[float, (1e-6, 100.0), 0.1]
 
     cur_x: cm.Variable[np.ndarray]
     cur_f: cm.Variable[float]
+    temp: cm.Variable[float]
 
     def initialize(self, ctx: Context) -> None:
-        """Seed the population and reset the single current solution.
+        """Seed the population and initialize the walker from the best valid row.
 
         Args:
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
-        self.cur_x = cm.cast(pop.X[:1], float).reshape(-1).copy()
-        self.cur_f = float("nan")
+        f_vals = cm.cast(pop.F[: pop.size], float)
+        worst = np.inf if ctx.sense == "min" else -np.inf
+        f_key = np.where(np.isfinite(f_vals), f_vals, worst)
+        best_idx = int(cm.best_index(f_key, ctx.sense))
+        self.cur_x = cm.cast(pop.X[: pop.size], float)[best_idx].copy()
+        self.cur_f = float(f_vals[best_idx])
+        self.temp = float(self.temp_init)
 
     def evolve(self, e: int, ctx: Context) -> None:
-        """Run one simulated-annealing epoch.
+        """Run one simulated-annealing epoch (``L_k = 1`` Markov step).
 
         In order: perturb the current solution by an absolute Gaussian
         micro-step, clip it, apply the Metropolis rule
-        (`accept_single`), then publish the walker alongside the
-        retained best into the population.
+        (`accept_single`), cool the temperature geometrically, and if
+        accepted, replace the worst member of the population when the
+        new row improves on it (1 NFE per epoch).
 
         Args:
-            e: current epoch index (drives the temperature).
+            e: current epoch index.
             ctx: run context."""
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n, ndim = pop.size, bounds.ndim
         low, high = self.bounds(bounds)
-        cur = cm.cast(self.cur_x, float).reshape(ndim).copy()
-        if cur.shape != (ndim,):
-            cur = cm.cast(pop.X[:n], float)[0].copy()
+        raw = np.asarray(self.cur_x, dtype=float)
         cur_f = float(self.cur_f)
+        if raw.size == ndim:
+            cur = raw.reshape(ndim).copy()
+        else:
+            cur = cm.cast(pop.X[:n], float)[0].copy()
+            cur_f = float(cm.cast(pop.F[:n], float)[0])
         if not np.isfinite(cur_f):
             cur_f = float(cm.cast(pop.F[:n], float)[0])
-        temp = float(self.temp_init) / (e + 1)
+        temp = float(self.temp)
+        if not np.isfinite(temp):
+            temp = float(self.temp_init)
         cand = self.clip(
             (cur + rng.standard_normal(ndim) * float(self.step_size)).reshape(1, ndim),
             low,
             high,
         )
-        accepted, cur_f = self.accept_single(
+        accepted, cur_f, accepted_row = self.accept_single(
             ctx.buff, cand, cur_f, temp, ctx.sense, rng
         )
         if accepted is not None:
             cur = np.asarray(accepted, dtype=float).reshape(ndim)
         self.cur_x, self.cur_f = cur, cur_f
-        order = cm.cast(pop.sort[:n])
-        n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
-        n_pop.compute[np.array([0])] << self.clip(cur[None, :], low, high)
-        rows = np.tile(np.array(n_pop.access[0]), (n, 1))
-        rows[0] = np.array(pop.access[int(order[0])])
-        mask = cm.is_best((rows[:, 0], pop.F[:n]), ctx.sense)
-        pop.assign[mask] << rows[mask]  # ty: ignore[invalid-argument-type]
+        self.temp = temp * float(self.cooling_rate)
+        if accepted_row is not None:
+            f_pop = cm.cast(pop.F[:n], float)
+            worst = np.inf if ctx.sense == "min" else -np.inf
+            f_key = np.where(np.isfinite(f_pop), f_pop, worst)
+            worst_idx = int(np.argmax(self.cost(f_key, ctx.sense)))
+            if not np.isfinite(f_pop[worst_idx]) or float(
+                self.cost(np.array([cur_f]), ctx.sense)[0]
+            ) < float(self.cost(np.array([f_pop[worst_idx]]), ctx.sense)[0]):
+                pop.assign[worst_idx] << accepted_row
