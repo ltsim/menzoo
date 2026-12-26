@@ -4,15 +4,21 @@ The uniform random-search baseline: every epoch draws ``pop_size`` fresh
 points uniformly inside the bounds and scores them. It is the reference
 baseline no method should lose to.
 
-Operator inventory (all vectorized):
+Operator inventory:
 
-*`uniform`
+* `uniform`
   — seed the population uniformly in the bounds (``@staticmethod``,
-  inherited from [`OperatorMixin`][menzoo.operators.OperatorMixin]).
+  inherited from [`OperatorMixin`][menzoo.operators.OperatorMixin];
+  orchestration helper, not a ``@cm.vectorize`` kernel).
 
-**Reference.** Solis, F. J., & Wets, R. J.-B. (1981). Minimization by
-random search techniques. *Mathematics of Operations Research*, 6(1),
-19-30."""
+**References.**
+Brooks, S. H. (1958). A discussion of random methods for seeking maxima.
+*Operations Research*, 6(2), 244-251.
+Rastrigin, L. A. (1963). The convergence of the random search method in
+the extremal control of a many parameter system. *Automation and Remote
+Control*, 24, 1337-1342.
+Bergstra, J., & Bengio, Y. (2012). Random search for hyper-parameter
+optimization. *Journal of Machine Learning Research*, 13, 281-305."""
 
 import cmenpy as cm
 from cmenpy.context import Context
@@ -29,12 +35,19 @@ __all__ = [
 
 @cm.template
 class RandomSearch(RandomSearchOperatorMixin):
-    """Uniform random search.
+    """Pure uniform random search (PRS).
 
-    Solis, F. J., & Wets, R. J.-B. (1981). Minimization by random search
-    techniques. *Mathematics of Operations Research*, 6(1), 19-30.
+    Brooks, S. H. (1958). A discussion of random methods for seeking
+    maxima. *Operations Research*, 6(2), 244-251.
+    Bergstra, J., & Bengio, Y. (2012). Random search for hyper-parameter
+    optimization. *Journal of Machine Learning Research*, 13, 281-305.
 
-    Samples the whole population uniformly over the box every epoch."""
+    Samples the whole population i.i.d. uniformly over the box every
+    epoch. ``ctx.buff`` holds only the current epoch's batch; global
+    incumbent tracking is handled by ``cmenpy``'s ``TargetFunction``.
+    (Corresponds to the global-uniform special case of Solis & Wets
+    1981 Conceptual Algorithm 1, not the adaptive local Solis-Wets
+    search.)"""
 
     def initialize(self, ctx: Context) -> None:
         """Seed the population uniformly inside the bounds.
