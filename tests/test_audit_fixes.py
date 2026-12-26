@@ -296,26 +296,25 @@ def test_developed_mongoose_non_leading_move_starts_at_its_own_position(
 ) -> None:
     cls = ALGORITHMS["DevelopedDwarfMongooseOptimizationAlgorithm"].model_class
     scout, greedy = cls.dmoa_scout, cls.greedy  # ty: ignore[missing-attribute]
-    moves, kept = [], []
+    moves, checked = [], []
 
     def spy_scout(x, guide, phi, cf, sign):
-        moves.append((np.array(x), np.array(sign)))
-        return scout(x, guide, phi, cf, sign)
+        out = scout(x, guide, phi, cf, sign)
+        moves.append((np.array(out) - np.array(x), np.array(sign)[:, 0] > 0))
+        return out
 
     def spy_greedy(buff, pop, candidates, sense):
         if moves:
-            _, sign = moves.pop()
-            here = np.array(pop.X, dtype=float)
-            rows = sign[:, 0] > 0
-            if rows.any():
-                kept.append(np.mean(np.abs(candidates[rows] - here[rows])))
+            step, rows = moves.pop()
+            expected = np.clip(np.array(pop.X, dtype=float) + step, -10.0, 10.0)
+            np.testing.assert_allclose(candidates[rows], expected[rows])
+            checked.append(int(rows.sum()))
         greedy(buff, pop, candidates, sense)
 
     monkeypatch.setattr(cls, "dmoa_scout", staticmethod(spy_scout))
     monkeypatch.setattr(cls, "greedy", staticmethod(spy_greedy))
-    solve("DevelopedDwarfMongooseOptimizationAlgorithm", epochs=40)
-    # with cf -> 0 in the last epochs the move from x must vanish
-    assert kept[-1] < 1e-2
+    solve("DevelopedDwarfMongooseOptimizationAlgorithm")
+    assert sum(checked) > 0
 
 
 @pytest.mark.parametrize("name", ["SailfishOptimizer", "ImprovedSailfishOptimizer"])
