@@ -99,7 +99,7 @@ class DifferentialEvolution(DifferentialEvolutionOperatorMixin):
         cr: binomial crossover rate.
         strategy: mutation scheme selector in ``[0, 5]``."""
 
-    wf: cm.Argument[float, (-3.0, 3.0), 0.8]
+    wf: cm.Argument[float, (0.0, 2.0), 0.8]
     cr: cm.Argument[float, (0.0, 1.0), 0.9]
     strategy: cm.Argument[int, (0, 5), 0]
 
@@ -156,9 +156,20 @@ class DifferentialEvolution(DifferentialEvolutionOperatorMixin):
                 mutants[i] = x[i] + self.wf * (best - x[i]) + self.wf * (a - b)
             else:
                 a, b, c = x[self.distinct_indices(rng, n, i, 3)]
-                mutants[i] = x[i] + self.wf * (a - x[i]) + self.wf * (b - c)
-        take = self.binomial_mask(rng, n, ndim, np.full(n, float(self.cr)))
+                k = float(rng.random())
+                mutants[i] = x[i] + k * (a - x[i]) + self.wf * (b - c)
         low, high = self.bounds(bounds)
-        trial = self.crossover(x, mutants, take)
+        if int(self.strategy) == 5:
+            # DE/current-to-rand/1 skips binomial crossover (rotational invariance).
+            trial = mutants
+        else:
+            take = self.binomial_mask(rng, n, ndim, np.full(n, float(self.cr)))
+            trial = self.crossover(x, mutants, take)
         clipped = self.clip(trial, low, high)
-        self.greedy(ctx.buff, pop, clipped, ctx.sense)
+        n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
+        n_pop.compute << clipped
+        f_old = cm.cast(pop.F[:n], float)
+        f_new = cm.cast(n_pop.F[:n], float)
+        mask = np.flatnonzero(f_new <= f_old if ctx.sense == "min" else f_new >= f_old)
+        if mask.size > 0:
+            pop.assign[mask] << n_pop.access[mask]  # ty: ignore[invalid-argument-type]
