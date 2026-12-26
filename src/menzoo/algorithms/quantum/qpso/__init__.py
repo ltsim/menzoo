@@ -108,6 +108,7 @@ class QuantumBehavedParticleSwarmOptimization(
             pb, pb_f = x.copy(), cm.cast(pop.F[:n], float).copy()
 
         def rank(fitness: np.ndarray) -> np.ndarray:
+            """Order fitness for minimization, non-finite values last."""
             value = self.cost(fitness, ctx.sense)
             return np.where(np.isfinite(value), value, np.inf)
 
