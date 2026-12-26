@@ -96,6 +96,8 @@ class VirusColonySearchOperatorMixin(OperatorMixin):
         Returns:
             weighted mean position, shape ``(ndim,)``."""
         n_best = max(1, min(n_best, sorted_x.shape[0]))
-        factor = n_best * math.log1p(n_best + 1) - math.log1p(math.factorial(n_best))
+        factor = n_best * math.log1p(n_best + 1) - float(
+            np.logaddexp(0.0, math.lgamma(n_best + 1))
+        )
         w = (math.log1p(n_best + 1) / (factor + 1e-12)) / n_best
         return np.asarray(w * np.sum(sorted_x[:n_best], axis=0), dtype=float)

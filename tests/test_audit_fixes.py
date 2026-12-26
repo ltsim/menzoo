@@ -76,3 +76,9 @@ def test_tug_of_war_keeps_moving_with_non_finite_fitness(name, value) -> None:
     seen = visited(name, holes(value))
     half = seen[len(seen) // 2 :].round(9)
     assert len(np.unique(half, axis=0)) > 40
+
+
+@pytest.mark.parametrize("name", ["VirusColonySearch", "DevelopedVirusColonySearch"])
+def test_virus_colony_search_handles_large_populations(name) -> None:
+    best, _ = solve(name, epochs=2, pop_size=400)
+    assert np.isfinite(best)
