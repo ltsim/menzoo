@@ -407,3 +407,45 @@ def test_bees_settle_each_site_and_scout_the_rest(monkeypatch, name) -> None:
 def test_probabilistic_bees_survive_non_finite_fitness() -> None:
     best, _ = solve("ProbabilisticBeesAlgorithm", holes(np.nan))
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize("name", sorted(ALGORITHMS))
+def test_stored_fitness_matches_the_position(monkeypatch, name) -> None:
+    def shifted(x):
+        return sphere(x - 1.3)
+
+    def read(_, pop):
+        return np.array(pop.X, dtype=float), np.array(pop.F, dtype=float)
+
+    records = watch_epochs(
+        monkeypatch, name, read, epochs=40, pop_size=12, target=shifted
+    )
+    for positions, fitness in records:
+        np.testing.assert_allclose(fitness, [shifted(x) for x in positions])
+
+
+# Faults found by this test that are still open (see docs/known-issues.md).
+OPEN_FAULTS = {
+    "MultiVerseOptimizer": "raises on NaN or inf",
+    "DevelopedMultiVerseOptimizer": "raises on NaN or inf",
+    "SuccessHistoryAdaptiveDifferentialEvolution": "never returns with inf",
+    "LinearPopulationReductionSuccessHistoryAdaptiveDifferentialEvolution": (
+        "never returns with inf"
+    ),
+}
+
+
+def non_finite_cases():
+    for name in sorted(ALGORITHMS):
+        for value in (np.nan, np.inf):
+            reason = OPEN_FAULTS.get(name, "")
+            hangs = "never returns" in reason
+            open_fault = bool(reason) and not (hangs and np.isnan(value))
+            marks = [pytest.mark.xfail(reason=reason, run=not hangs, strict=True)]
+            yield pytest.param(name, value, marks=marks if open_fault else [])
+
+
+@pytest.mark.parametrize(("name", "value"), non_finite_cases())
+def test_non_finite_fitness_on_part_of_the_box(name, value) -> None:
+    best, _ = solve(name, holes(value))
+    assert np.isfinite(best)
