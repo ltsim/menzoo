@@ -30,14 +30,15 @@ class GreyWolfOptimizerOperatorMixin(OperatorMixin):
 
     Attributes:
         CONTROL_A_START: start of the linear schedule that takes ``a``
-            from 2 down to 0 (Eqs. 3.7-3.9).
+            from 2 down to 0 (Eqs. 3.1-3.7).
         COEFFICIENT_SCALE: encircling coefficient multiplier, ``A = a(2r - 1)``
-            and ``C = 2r`` (Eqs. 3.7-3.8).
+            and ``C = 2r`` (Eqs. 3.3-3.4).
         COEFFICIENT_CENTER: offset subtracted inside the ``A`` coefficient."""
 
-    #: Start of the linear schedule ``a = a0 - a0 * t`` (Eqs. 3.7-3.9).
+    #: Start of the linear schedule ``a = a0 - a0 * t`` (Eqs. 3.1-3.7).
     CONTROL_A_START: cm.Constant[float, 2.0]
-    #: Encircling coefficient multiplier in ``A = a(2r - 1)`` and ``C = 2r``.
+    #: Encircling coefficient multiplier in ``A = a(2r - 1)`` and ``C = 2r``
+    #: (Eqs. 3.3-3.4).
     COEFFICIENT_SCALE: cm.Constant[float, 2.0]
     #: Offset subtracted inside the ``A`` coefficient, ``2r - 1``.
     COEFFICIENT_CENTER: cm.Constant[float, 1.0]
@@ -256,32 +257,27 @@ class GreyWolfOptimizerOperatorMixin(OperatorMixin):
         r2 = rng.random((n, n_leaders, ndim))
         return (a * (2.0 * r1 - 1.0), 2.0 * r2)
 
-    @staticmethod
-    def chaos(state: NDArray[np.float64], name: str) -> NDArray[np.float64]:
+    def chaos(self, state: NDArray[np.float64], name: str) -> NDArray[np.float64]:
         """Advance a chaotic state vector by one map step (elementwise).
 
-        Dispatches to the matching ``*_map``kernel so the map math
+        Dispatches to the matching ``*_map`` kernel so the map math
         itself stays compiled; unknown names fall back to Chebyshev.
 
         Args:
-            state: chaotic states in `` (0, 1)``(any shape).
-            name:`` logistic``,``sine``,``tent``,``circle``.
+            state: chaotic states in ``(0, 1)`` (any shape).
+            name: ``logistic``, ``sine``, ``tent``, ``circle``.
 
         Returns:
             next states, clipped into $[1e-12, 1 - 1e-12]$."""
         if name == "logistic":
-            # REVIEW(cmenlab): a kernel called through the class name ignores the
-            # REVIEW(cmenlab): model's numba/fastmath/parallel options (tested for
-            # REVIEW(cmenlab): numba=False) -> call it through self, or pass the
-            # REVIEW(cmenlab): kernel in.
-            out = GreyWolfOptimizerOperatorMixin.logistic_map(state)
+            out = self.logistic_map(state)
         elif name == "sine":
-            out = GreyWolfOptimizerOperatorMixin.sine_map(state)
+            out = self.sine_map(state)
         elif name == "tent":
-            out = GreyWolfOptimizerOperatorMixin.tent_map(state)
+            out = self.tent_map(state)
         elif name == "circle":
-            out = GreyWolfOptimizerOperatorMixin.circle_map(state)
+            out = self.circle_map(state)
         else:
-            out = GreyWolfOptimizerOperatorMixin.chebyshev_map(state)
+            out = self.chebyshev_map(state)
         result: NDArray[np.float64] = out
         return np.clip(result, 1e-12, 1.0 - 1e-12)

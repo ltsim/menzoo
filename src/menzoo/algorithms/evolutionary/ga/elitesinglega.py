@@ -16,31 +16,25 @@ __all__ = ["EliteSinglePointMutationGeneticAlgorithm"]
 class EliteSinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
     """Elite-preserving single-point genetic algorithm.
 
-    Holland, J. H. (1992). *Adaptation in Natural and Artificial Systems*.
-    MIT Press.
+    De Jong, K. A. (1975); Goldberg, D. E. (1989); Michalewicz, Z. (1996).
 
-    The top ``elite_best`` fraction always survives: children only compete
-    for the remaining slots, so the best fitness never degrades. Crossover
-    is single-point.
+    The top ``elite_best`` fraction survives unchanged without re-evaluation;
+    offspring replace the remaining slots unconditionally. Crossover is
+    single-point.
 
     Attributes:
-        pc: row crossover probability.
+        pc: pair crossover probability.
         pm: per-gene mutation probability.
         selection: parent-selection scheme (``tournament`` default).
-        k_way: tournament size as a fraction of the population.
-        elite_best: fraction of the pack reserved for the elite.
-        elite_worst: fraction of the worst slots excluded from elite."""
+        k_way: tournament size (integer ``>= 1``, or fraction of the
+            population when ``< 1``).
+        elite_best: fraction of the population reserved for the elite."""
 
     pc: cm.Argument[float, (0.0, 1.0), 0.95]
-    # REVIEW(cmenlab): pm is per gene, so 0.8 perturbs most genes (the other GA
-    # REVIEW(cmenlab): classes use 0.025) -> confirm the intended default.
-    pm: cm.Argument[float, (0.0, 1.0), 0.8]
+    pm: cm.Argument[float, (0.0, 1.0), 0.025]
     selection: cm.Argument[str, SELECTION_DEFAULT]
     k_way: cm.Argument[float, (0.0, 1.0), 0.2]
     elite_best: cm.Argument[float, (0.0, 0.5), 0.1]
-    # REVIEW(cmenlab): elite_worst is declared and documented but never read ->
-    # REVIEW(cmenlab): implement or remove.
-    elite_worst: cm.Argument[float, (0.0, 0.5), 0.3]
 
     def initialize(self, ctx: Context) -> None:
         """Seed the population uniformly inside the bounds.
@@ -53,10 +47,9 @@ class EliteSinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one elite single-point generation.
 
-        Pipeline in order: freeze the top ``elite_best`` fraction; select
-        and breed children for the remaining slots; clip them; score the
-        elite-plus-children block; replace a non-elite parent only when a
-        child beats it.
+        Pipeline in order: preserve the top ``elite_best`` fraction; select
+        and breed children for the remaining slots; clip them; evaluate only
+        the offspring; replace the non-elite slots unconditionally.
 
         Args:
             e: current epoch index.
@@ -67,9 +60,11 @@ class EliteSinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
         x = cm.cast(pop.X[:n], float)
         f = cm.cast(pop.F[:n], float)
         order = np.argsort(f) if ctx.sense == "min" else np.argsort(-f)
-        n_elite = max(1, int(float(self.elite_best) * n))
+        n_elite = int(float(self.elite_best) * n)
         elite = order[:n_elite]
         rest = np.setdiff1d(np.arange(n), elite)
+        if rest.size == 0:
+            return
         low, high = self.bounds(bounds)
         kids = self.children(
             rng,
@@ -87,12 +82,6 @@ class EliteSinglePointMutationGeneticAlgorithm(GeneticAlgorithmOperatorMixin):
         )
         kids = self.clip(kids, low, high)
         n_pop = cm.PopulationSwarm(ctx.buff.snapshot)
-        # REVIEW(cmenlab): the elite rows are re-evaluated each epoch and the scores
-        # REVIEW(cmenlab): unused -> score only the children. Same in elitemultiga.py.
-        n_pop.compute << np.vstack([x[elite], kids])
-        cand_f = cm.cast(n_pop.F, float)
-        kid_f = cand_f[n_elite:]
-        old_f = f[rest]
-        win = cm.is_best((kid_f, old_f), ctx.sense)
-        if win.size > 0:
-            pop.assign[rest[win]] << n_pop.access[n_elite:][win]  # ty: ignore[invalid-argument-type]
+        idx = np.arange(len(rest))
+        n_pop.compute[idx] << kids
+        pop.assign[rest] << n_pop.access[idx]  # ty: ignore[invalid-argument-type]

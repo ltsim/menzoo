@@ -32,6 +32,7 @@ Operator inventory (all vectorized):
   from [`OperatorMixin`][menzoo.operators.OperatorMixin]."""
 
 import cmenpy as cm
+import numpy as np
 from cmenpy.context import Context
 
 from menzoo.algorithms.swarm.gwo.cg_gwo import (
@@ -90,9 +91,12 @@ class GreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
     optimizer. *Advances in Engineering Software*, 69, 46-61.
 
     The reference variant: three leaders (alpha, beta, delta) guide the
-    pack through `hunt`
-      with the
-    control parameter decaying $a = 2 - 2t$."""
+    pack through `hunt` with the control parameter decaying
+    $a = 2 - 2t$ over $[2, 0]$, keeping elitist historical memory of
+    the top three wolves."""
+
+    leaders_x: cm.Variable[np.ndarray]
+    leaders_f: cm.Variable[np.ndarray]
 
     def initialize(self, ctx: Context) -> None:
         """Seed the pack uniformly inside the bounds.
@@ -101,9 +105,18 @@ class GreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
             ctx: run context (bounds and RNG come from here)."""
         pop = cm.PopulationSwarm(ctx.buff)
         self.uniform(pop, ctx)
+        n = pop.size
+        x = cm.cast(pop.X[:n], float)
+        f = cm.cast(pop.F[:n], float)
+        order = cm.cast(pop.sort[:n])
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        self.leaders_x = np.array(x[idx], dtype=float, copy=True)
+        self.leaders_f = np.array(f[idx], dtype=float, copy=True)
 
     def evolve(self, e: int, ctx: Context) -> None:
-        """Run one grey-wolf generation: hunt, clip, elitist select.
+        """Run one grey-wolf generation: update leaders, hunt, clip, replace.
 
         Args:
             e: current epoch index (drives the ``a`` schedule).
@@ -112,10 +125,25 @@ class GreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
         x = cm.cast(pop.X[:n], float)
-        order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        f = cm.cast(pop.F[:n], float)
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * e / ctx.epochs
+        if self.leaders_x.shape != (3, bounds.ndim) or self.leaders_f.shape != (3,):
+            order = cm.cast(pop.sort[:n])
+            idx = order[: min(3, n)]
+            if idx.size < 3:
+                idx = np.resize(idx, 3)
+            self.leaders_x = np.array(x[idx], dtype=float, copy=True)
+            self.leaders_f = np.array(f[idx], dtype=float, copy=True)
+        else:
+            all_x = np.vstack([cm.cast(self.leaders_x, float), x])
+            all_f = np.concatenate([cm.cast(self.leaders_f, float), f])
+            order = np.argsort(self.cost(all_f, ctx.sense), kind="stable")[:3]
+            self.leaders_x = np.array(all_x[order], dtype=float, copy=True)
+            self.leaders_f = np.array(all_f[order], dtype=float, copy=True)
+
+        leaders = cm.cast(self.leaders_x, float)
+
+        a = self.CONTROL_A_START * (1.0 - e / max(ctx.epochs - 1, 1))
         r1 = rng.random((n, 3, bounds.ndim))
         r2 = rng.random((n, 3, bounds.ndim))
         a_mat = self.scale(r1, a)
@@ -123,4 +151,4 @@ class GreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
 
         low, high = self.bounds(bounds)
         new_x = self.hunt(x, leaders, a_mat, c_mat)
-        self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
+        pop.compute << self.clip(new_x, low, high)

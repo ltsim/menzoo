@@ -15,17 +15,22 @@ __all__ = ["ChaosParticleSwarmOptimization"]
 class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
     """Chaotic particle swarm optimization.
 
-    Kennedy & Eberhart (1995), with the inertia weight modulated by a
-    logistic chaotic sequence (see
-    `ParticleSwarmOptimization`).
+    Feng, Y., Teng, G. F., Wang, A. X., & Yao, Y. M. (2007). Chaotic
+    inertia weight in particle swarm optimization. *Second International
+    Conference on Innovative Computing, Information and Control (ICICIC
+    2007)*, 475-475.
+
+    Liu, B., Wang, L., Jin, Y. H., Tang, F., & Huang, D. X. (2005).
+    Improved particle swarm optimization combined with chaos. *Chaos,
+    Solitons & Fractals*, 25(5), 1261-1271.
 
     Differs from
     `ParticleSwarmOptimization` in that a scalar
-    chaotic state advances each epoch and the inertia is
-    $w_base * (0.5 + c)$, adding ergodic exploration to the flight.
+    chaotic state from the logistic map advances each epoch and drives a
+    chaotic inertia weight $w = (0.9 - 0.4) * (1 - t) + 0.4 * c$, bounded
+    in $[0.4, 0.9]$.
 
     Attributes:
-        w_base: base inertia weight.
         c1: cognitive acceleration coefficient.
         c2: social acceleration coefficient.
         vel: per-particle velocity, zeroed on seeding and clamped each epoch.
@@ -35,7 +40,6 @@ class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         gbest_f: fitness of the historical global best.
         ch: logistic-map chaotic state driving the inertia weight."""
 
-    w_base: cm.Argument[float, (0.0, 1.5), 0.729]
     c1: cm.Argument[float, (0.0, 4.0), 1.49445]
     c2: cm.Argument[float, (0.0, 4.0), 1.49445]
     vel: cm.Variable[np.ndarray]
@@ -45,12 +49,20 @@ class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
     gbest_f: cm.Variable[float]
     ch: cm.Variable[np.ndarray]
 
+    @staticmethod
+    def _sample_chaos_seed(rng: np.random.Generator) -> float:
+        """Draw a logistic-map seed avoiding fixed points ``{0.25, 0.5, 0.75}``."""
+        while True:
+            c = float(rng.uniform(1e-6, 1.0 - 1e-6))
+            if all(abs(c - fp) > 1e-6 for fp in (0.25, 0.5, 0.75)):
+                return c
+
     def initialize(self, ctx: Context) -> None:
         """Seed the swarm, the memory and the chaotic state.
 
         Pipeline: seed uniformly, zero the velocities, copy the initial
-        personal bests, set the historical global best and seed the
-        chaotic state at ``0.7``.
+        personal bests, set the historical global best and sample a
+        chaotic seed from ``ctx.rng`` avoiding ``{0.25, 0.5, 0.75}``.
 
         Args:
             ctx: run context (bounds and RNG come from here)."""
@@ -59,10 +71,10 @@ class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         self.vel = np.zeros((pop.size, ctx.bounds.ndim), dtype=float)
         self.pbest = cm.cast(pop.X[: pop.size], float).copy()
         self.pbest_f = cm.cast(pop.F[: pop.size], float).copy()
-        best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+        best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
         self.gbest = cm.cast(self.pbest)[best_idx].copy()
         self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
-        self.ch = np.full((1,), self.CHAOS_SEED, dtype=float)
+        self.ch = np.full((1,), self._sample_chaos_seed(ctx.rng), dtype=float)
 
     def evolve(self, e: int, ctx: Context) -> None:
         """Run one chaotic PSO generation.
@@ -84,21 +96,22 @@ class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
         c = 4.0 * c * (1.0 - c)
         c = min(max(c, 1e-12), 1.0 - 1e-12)
         self.ch = np.full((1,), c, dtype=float)
-        w = float(self.w_base) * (0.5 + c)
+        t = e / max(ctx.epochs - 1, 1)
+        w = (0.9 - 0.4) * (1.0 - t) + 0.4 * c
         x = cm.cast(pop.X[:n], float)
-        gb = np.asarray(
-            np.asarray(self.pbest)[
-                int(cm.best_index(np.asarray(self.pbest_f), ctx.sense))
-            ],
-            dtype=float,
-        )
         if cm.cast(self.vel).shape != (n, bounds.ndim):
             self.vel = np.zeros((n, bounds.ndim), dtype=float)
             self.pbest = x.copy()
             self.pbest_f = cm.cast(pop.F[:n], float).copy()
-            best_idx = int(cm.best_index(cm.cast(self.pbest_f), ctx.sense))
+            best_idx = self.safe_best_index(cm.cast(self.pbest_f), ctx.sense)
             self.gbest = cm.cast(self.pbest)[best_idx].copy()
             self.gbest_f = float(cm.cast(self.pbest_f)[best_idx])
+        gb = np.asarray(
+            np.asarray(self.pbest)[
+                self.safe_best_index(np.asarray(self.pbest_f), ctx.sense)
+            ],
+            dtype=float,
+        )
         low, high = self.bounds(bounds)
         vmax = (high - low) * self.VELOCITY_CLAMP + 1e-12
         v = self.velocity(
@@ -122,7 +135,7 @@ class ChaosParticleSwarmOptimization(ParticleSwarmOptimizationOperatorMixin):
             ctx.sense,
         )
         pbest_fitness = cm.cast(self.pbest_f)
-        best_idx = int(cm.best_index(pbest_fitness, ctx.sense))
+        best_idx = self.safe_best_index(pbest_fitness, ctx.sense)
         best_fitness = float(pbest_fitness[best_idx])
         if self.beats(best_fitness, float(cm.cast(self.gbest_f)), ctx.sense):
             self.gbest = cm.cast(self.pbest)[best_idx].copy()

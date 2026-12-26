@@ -55,24 +55,34 @@ class CauchyGaussianGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         x = cm.cast(pop.X[:n], float)
+        f = cm.cast(pop.F[:n], float)
         order = cm.cast(pop.sort[:n])
 
         low, high = self.bounds(bounds)
         span = high - low
+        alpha_idx = order[0]
+        alpha = x[alpha_idx]
+        alpha_fit = float(f[alpha_idx])
         if t < self.MUTATION_PHASE:
-            alpha = x[order[0]] + rng.standard_cauchy(
+            cand = alpha + rng.standard_cauchy(
                 bounds.ndim
             ) * self.CAUCHY_SCALE * span * (1.0 - t)
         else:
-            alpha = x[order[0]] + rng.standard_normal(
+            cand = alpha + rng.standard_normal(
                 bounds.ndim
             ) * self.GAUSSIAN_SCALE * span * (1.0 - t)
-        alpha = np.clip(alpha, low, high)
-        leaders = np.vstack([alpha, x[order[1:3]]])
+        cand = np.clip(cand, low, high)
+        cand_fit = float(self.score(ctx.buff, cand[None, :])[0])
+        if self.beats(cand_fit, alpha_fit, ctx.sense):
+            alpha = cand
+        rest_idx = order[1:3]
+        if rest_idx.size < 2:
+            rest_idx = np.resize(order, 3)[1:3]
+        leaders = np.vstack([alpha, x[rest_idx]])
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * t
+        a = self.CONTROL_A_START * (1.0 - t)
         a_mat, c_mat = self.coefficients(rng, n, 3, bounds.ndim, a)
 
         new_x = self.hunt(x, leaders, a_mat, c_mat)

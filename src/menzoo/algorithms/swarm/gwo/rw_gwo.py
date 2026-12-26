@@ -1,6 +1,7 @@
 """RandomWalkGreyWolfOptimizer"""
 
 import cmenpy as cm
+import numpy as np
 from cmenpy.context import Context
 
 from menzoo.algorithms.swarm.gwo.operators import (
@@ -17,13 +18,14 @@ class RandomWalkGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
     Gupta, S., & Deep, K. (2019). A novel random walk grey wolf
     optimizer. *Swarm and Evolutionary Computation*, 44, 101-112.
 
-    As `GreyWolfOptimizer` but the hunted candidate is perturbed
-    by a Gaussian random walk whose step shrinks over the run.
+    As `GreyWolfOptimizer`, but the three leaders (alpha, beta, delta)
+    undergo a Cauchy random walk with greedy selection before guiding
+    the pack through `hunt`.
 
     Attributes:
-        WALK_SCALE: span fraction of the per-epoch Gaussian walk."""
+        WALK_SCALE: span fraction of the per-epoch Cauchy walk."""
 
-    #: Span fraction of the shrinking Gaussian random walk
+    #: Span fraction of the shrinking Cauchy random walk
     #: (Gupta & Deep 2019, Eq. 12).
     WALK_SCALE: cm.Constant[float, 0.05]
 
@@ -44,21 +46,30 @@ class RandomWalkGreyWolfOptimizer(GreyWolfOptimizerOperatorMixin):
         pop = cm.PopulationSwarm(ctx.buff)
         rng, bounds = ctx.rng, ctx.bounds
         n = pop.size
-        t = e / ctx.epochs
+        t = e / max(ctx.epochs - 1, 1)
         x = cm.cast(pop.X[:n], float)
+        f = cm.cast(pop.F[:n], float)
         order = cm.cast(pop.sort[:n])
-        leaders = x[order[:3]]
+        idx = order[: min(3, n)]
+        if idx.size < 3:
+            idx = np.resize(idx, 3)
+        leaders = np.array(x[idx], dtype=float, copy=True)
+        leader_f = f[idx]
 
-        a = self.CONTROL_A_START - self.CONTROL_A_START * t
+        low, high = self.bounds(bounds)
+        span = high - low
+        step = rng.standard_cauchy(leaders.shape) * self.WALK_SCALE * span * (1.0 - t)
+        rw_leaders = self.clip(leaders + step, low, high)
+        rw_f = self.score(ctx.buff, rw_leaders)
+        for k in range(leaders.shape[0]):
+            if self.beats(float(rw_f[k]), float(leader_f[k]), ctx.sense):
+                leaders[k] = rw_leaders[k]
+
+        a = self.CONTROL_A_START * (1.0 - t)
         r1 = rng.random((n, 3, bounds.ndim))
         r2 = rng.random((n, 3, bounds.ndim))
         a_mat = self.scale(r1, a)
         c_mat = self.sweep(r2)
 
-        low, high = self.bounds(bounds)
-        span = high - low
         new_x = self.hunt(x, leaders, a_mat, c_mat)
-        new_x = new_x + (
-            rng.standard_normal((n, bounds.ndim)) * self.WALK_SCALE * span * (1.0 - t)
-        )
         self.greedy(ctx.buff, pop, self.clip(new_x, low, high), ctx.sense)
