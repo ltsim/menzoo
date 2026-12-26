@@ -101,11 +101,10 @@ class DevelopedSearchAndRescueOptimization(SearchAndRescueOptimizationOperatorMi
         rest2 = np.setdiff1d(np.arange(n), win2)
         usn[rest2] += 1.0
         self.greedy(ctx.buff, pop, ind, ctx.sense)
-        x = cm.cast(pop.X[:n], float)
         stale = np.where(usn > self.mu)[0]
         if len(stale):
-            x[stale] = rng.uniform(low, high, (len(stale), ndim))
+            # the restart replaces the rescuer whether or not it improves
+            pop.compute[stale] << rng.uniform(low, high, (len(stale), ndim))
             usn[stale] = 0.0
-            self.greedy(ctx.buff, pop, self.clip(x, low, high), ctx.sense)
         self.memory = mem
         self.usn = usn
