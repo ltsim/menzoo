@@ -273,3 +273,19 @@ def test_child_drawing_hand_pressure_uses_the_problem_bounds(monkeypatch) -> Non
     # a box far from zero: a pressure drawn in [0, pop_size) never reaches it
     solve("ChildDrawingDevelopmentOptimization", box=[(100.0, 200.0)] * 5)
     assert sum(taken) > 0
+
+
+def test_improved_lco_children_do_not_share_one_point(monkeypatch) -> None:
+    cls = ALGORITHMS["ImprovedLifeChoiceBasedOptimization"].model_class
+    greedy = cls.greedy  # ty: ignore[missing-attribute]
+    distinct = []
+
+    def spy(buff, pop, candidates, sense):
+        distinct.append(len(np.unique(np.array(candidates).round(12), axis=0)))
+        greedy(buff, pop, candidates, sense)
+
+    monkeypatch.setattr(cls, "greedy", staticmethod(spy))
+    solve("ImprovedLifeChoiceBasedOptimization", epochs=5)
+    # the last selection of each epoch holds the search-mechanism children
+    per_epoch = len(distinct) // 5
+    assert min(distinct[per_epoch - 1 :: per_epoch]) > 15

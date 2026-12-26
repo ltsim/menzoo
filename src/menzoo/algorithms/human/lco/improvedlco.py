@@ -60,7 +60,9 @@ class ImprovedLifeChoiceBasedOptimization(LifeChoiceBasedOptimizationOperatorMix
         order3 = cm.cast(pop.sort[:n])
         top3, rest3 = order3[:half], order3[half:]
         mean_top = np.mean(x3[top3], axis=0)
-        guide = x3[order3[0]] + rng.uniform(0.0, 1.0) * mean_top * (e / ctx.epochs)
+        # one random weight per child, so the lower half keeps its diversity
+        weight = rng.uniform(0.0, 1.0, (len(rest3), 1))
         g_full = x3.copy()
-        g_full[rest3] = np.tile(guide, (len(rest3), 1))
+        step = (e + 1) / ctx.epochs  # counted from 1, so never zero
+        g_full[rest3] = x3[order3[0]] + weight * mean_top * step
         self.greedy(ctx.buff, pop, self.clip(g_full, low, high), ctx.sense)
