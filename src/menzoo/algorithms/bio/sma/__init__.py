@@ -100,7 +100,10 @@ class SlimeMouldAlgorithm(SlimeMouldAlgorithmOperatorMixin):
         order = cm.cast(pop.sort[:n])
         xs, fs = x[order], f[order]
         gb, gb_f = cm.cast(xs[0], dtype=float), float(fs[0])
-        self.weights = self.fitness_weights(rng, n, ndim, fs, gb_f)
+        # weights come out by rank; hand each one back to the agent holding it
+        weights = np.empty((n, ndim), dtype=float)
+        weights[order] = self.fitness_weights(rng, n, ndim, fs, gb_f)
+        self.weights = weights
         w = cm.cast(self.weights, float)
         a, b = self.schedules(e, ctx.epochs)
 

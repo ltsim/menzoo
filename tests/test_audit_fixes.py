@@ -151,3 +151,23 @@ def test_bat_pulse_rate_grows_from_its_initial_value(monkeypatch, name) -> None:
     # r_i = r_0 (1 - exp(-gamma t)) with t >= 1, or r_0 before the first improvement
     assert np.min(rates) >= 0.5 * (1.0 - np.exp(-0.9)) - 1e-12
     assert np.max(rates) <= 0.5
+
+
+@pytest.mark.parametrize(
+    "name", ["SlimeMouldAlgorithm", "DevelopedSlimeMouldAlgorithm"]
+)
+def test_slime_weights_follow_the_fitness_rank(monkeypatch, name) -> None:
+    cls = ALGORITHMS[name].model_class
+    evolve = cls.evolve
+
+    def check(self, e, ctx):
+        fitness = np.array(cm.PopulationSwarm(ctx.buff).F, dtype=float)
+        evolve(self, e, ctx)
+        order = np.argsort(fitness, kind="stable")
+        weights = np.array(self.weights)
+        # Eq. 2.5: the better half is weighted above one, the rest below
+        assert np.all(weights[order[: len(order) // 2]] >= 1.0)
+        assert np.all(weights[order[len(order) // 2 + 1 :]] <= 1.0)
+
+    monkeypatch.setattr(cls, "evolve", check)
+    solve(name)
