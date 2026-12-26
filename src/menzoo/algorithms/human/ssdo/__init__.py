@@ -82,7 +82,7 @@ class SocialSkiDriverOptimization(SocialSkiDriverOptimizationOperatorMixin):
         if local.shape != (n, ndim):
             local = x.copy()
         c = self.CONTROL_MAX - e * (self.CONTROL_MAX / ctx.epochs)
-        pos_mean = float(np.mean(x[order[: self.ELITE_COUNT]]))
+        pos_mean = np.mean(x[order[: self.ELITE_COUNT]], axis=0)
         r1, r2 = float(rng.uniform()), float(rng.uniform())
         trig = (np.sin(r1) if r2 <= self.TRIGGER_COIN else np.cos(r1)) * np.ones(n)
         vel = self.ssdo_velocity(x, local, pos_mean, c, trig[:, None])

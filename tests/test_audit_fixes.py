@@ -358,3 +358,17 @@ def test_qpso_moves_every_particle_and_keeps_personal_bests(monkeypatch) -> None
     assert any(not np.allclose(x, pbest) for x, _, pbest in records)
     for x, fitness, _ in records:
         np.testing.assert_allclose(fitness, [sphere(row) for row in x])
+
+
+def test_ssdo_guides_towards_the_elite_mean_of_each_dimension(monkeypatch) -> None:
+    cls = ALGORITHMS["SocialSkiDriverOptimization"].model_class
+    velocity = cls.ssdo_velocity  # ty: ignore[missing-attribute]
+    shapes = []
+
+    def spy(x, local, pos_mean, c, trig):
+        shapes.append(np.shape(pos_mean))
+        return velocity(x, local, pos_mean, c, trig)
+
+    monkeypatch.setattr(cls, "ssdo_velocity", staticmethod(spy))
+    solve("SocialSkiDriverOptimization")
+    assert set(shapes) == {(5,)}
