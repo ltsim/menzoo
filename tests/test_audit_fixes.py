@@ -87,3 +87,12 @@ def test_virus_colony_search_handles_large_populations(name) -> None:
 def test_grid_search_handles_grids_beyond_int64() -> None:
     best, _ = solve("GridSearch", box=BOX * 8, epochs=3)
     assert np.isfinite(best)
+
+
+@pytest.mark.parametrize(
+    ("name", "pop_size"),
+    [("CatSwarmOptimization", 3), ("RandomWalkGreyWolfOptimizer", 2)],
+)
+def test_scoring_blocks_larger_than_the_population(name, pop_size) -> None:
+    best, _ = solve(name, pop_size=pop_size)
+    assert np.isfinite(best)

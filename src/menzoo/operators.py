@@ -281,15 +281,21 @@ def score(buff: cm.KernelBuffer, rows: NDArray[np.float64]) -> NDArray[np.float6
 
     Args:
         buff: the live kernel buffer (``ctx.buff``).
-        rows: ``(m, ndim)`` block with ``m`` up to the buffer size.
+        rows: ``(m, ndim)`` block; blocks larger than the population are
+            scored in population-sized chunks.
 
     Returns:
         fitness array of shape ``(m,)``."""
     rows = cm.cast(rows, float)
     m = rows.shape[0]
     s_pop = cm.PopulationSwarm(buff.snapshot)
-    s_pop.compute[np.arange(m)] << rows
-    fitness: NDArray[np.float64] = cm.cast(s_pop.F[:m], float)
+    size = int(s_pop.size)
+    fitness: NDArray[np.float64] = np.empty(m, dtype=float)
+    for start in range(0, m, size):
+        block = rows[start : start + size]
+        k = block.shape[0]
+        s_pop.compute[np.arange(k)] << block
+        fitness[start : start + k] = cm.cast(s_pop.F[:k], float)
     return fitness
 
 
